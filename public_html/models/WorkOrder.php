@@ -363,7 +363,7 @@ class WorkOrder extends Model {
         } elseif ($field === 'accessories') {
             $details = 'Accessories updated';
 
-        } elseif (in_array($field, ['description', 'resolution', 'notes', 'remarks'])) {
+        } elseif (in_array($field, ['description', 'resolution', 'notes', 'remarks', 'return_address'])) {
             // For long text fields, just indicate what changed
             $fieldName = ucfirst($field);
             $details = "{$fieldName} updated";
@@ -374,13 +374,15 @@ class WorkOrder extends Model {
                 'computer' => 'Device',
                 'serial_number' => 'Serial Number',
                 'model' => 'Model',
+                'delivered_via_mail' => 'Delivered via mail',
+                'return_tracking_number' => 'Return tracking number',
             ];
             $fieldName = $fieldLabels[$field] ?? ucfirst(str_replace('_', ' ', $field));
             $details = "Changed {$fieldName} from '{$oldValueForLog}' to '{$newValueForLog}'";
         }
         
         // Store additional data for modal viewing (concatenated into details for now)
-        if (in_array($field, ['description', 'resolution', 'notes', 'remarks'])) {
+        if (in_array($field, ['description', 'resolution', 'notes', 'remarks', 'return_address'])) {
             $details .= "|||OLD:" . base64_encode($oldValue) . "|||NEW:" . base64_encode($newValue);
         }
         

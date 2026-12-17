@@ -325,38 +325,37 @@ ob_start();
         </div>
         <!-- Customer Information -->
         <div>
-            <a href="<?= BASE_URL ?>/customers/view/<?= $workOrder['customer_id'] ?>" class="block bg-white shadow rounded-lg hover:bg-gray-50 transition-colors duration-200">
-                <div class="px-6 py-4 border-b border-gray-200">
+            <div class="bg-white shadow rounded-lg">
+                <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
                     <h2 class="text-lg font-medium text-gray-900"><?= t('wo.customer_info') ?></h2>
+                    <a href="<?= BASE_URL ?>/customers/view/<?= $workOrder['customer_id'] ?>" class="text-sm font-medium text-primary-600 hover:text-primary-500"><?= t('wo.view_customer') ?></a>
                 </div>
                 <div class="px-6 py-4">
-                    <div class="space-y-4">
-                        <!-- Name and Company -->
-                        <div>
-                            <div class="text-lg font-semibold text-gray-900"><?= htmlspecialchars($workOrder['customer_name']) ?></div>
-                            <?php if ($workOrder['customer_company']): ?>
-                            <div class="text-sm text-gray-600"><?= htmlspecialchars($workOrder['customer_company']) ?></div>
-                            <?php endif; ?>
+                    <div class="space-y-3">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="text-lg font-semibold text-gray-900 select-text"><?= htmlspecialchars($workOrder['customer_name']) ?></div>
+                                <?php if ($workOrder['customer_company']): ?>
+                                <div class="text-sm text-gray-600 select-text"><?= htmlspecialchars($workOrder['customer_company']) ?></div>
+                                <?php endif; ?>
+                            </div>
+                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_name']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
                         </div>
-                        
-                        <!-- Phone and Email -->
-                        <?php if ($workOrder['customer_phone'] || $workOrder['customer_email']): ?>
-                        <div>
-                            <?php if ($workOrder['customer_phone']): ?>
-                            <div class="text-base font-medium text-gray-900">
-                                <?= htmlspecialchars($workOrder['customer_phone']) ?>
-                            </div>
-                            <?php endif; ?>
-                            <?php if ($workOrder['customer_email']): ?>
-                            <div class="text-sm text-gray-600">
-                                <?= htmlspecialchars($workOrder['customer_email']) ?>
-                            </div>
-                            <?php endif; ?>
+                        <?php if ($workOrder['customer_phone']): ?>
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="text-base font-medium text-gray-900 select-text"><?= htmlspecialchars($workOrder['customer_phone']) ?></div>
+                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_phone']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
+                        </div>
+                        <?php endif; ?>
+                        <?php if ($workOrder['customer_email']): ?>
+                        <div class="flex items-center justify-between gap-3">
+                            <div class="text-sm text-gray-600 select-text break-all"><?= htmlspecialchars($workOrder['customer_email']) ?></div>
+                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_email']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
                         </div>
                         <?php endif; ?>
                     </div>
                 </div>
-            </a>
+            </div>
             <?php Hooks::doAction('work_order.view.after_customer_info', $workOrder ?? [], [
                 'canEdit' => $canEdit ?? false,
                 'csrf_token' => $csrf_token ?? '',
@@ -371,8 +370,9 @@ ob_start();
             <div class="mt-6 bg-white shadow rounded-lg">
                 <div class="px-4 py-5">
                     <h3 class="text-lg font-medium text-gray-900 mb-4"><?= t('wo.contents') ?></h3>
-                    <form method="POST" id="workOrderContentsForm">
+                    <form method="POST" id="workOrderContentsForm" enctype="multipart/form-data">
                         <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
+                        <input type="hidden" name="MAX_FILE_SIZE" value="<?= (int) $attachmentMaxBytes ?>">
                         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-4">
                             <div>
                                 <label for="status" class="block text-sm font-medium text-gray-700"><?= t('common.status') ?></label>
@@ -422,10 +422,13 @@ ob_start();
                                 <textarea id="notes" name="notes" rows="5" class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm bg-white"><?= htmlspecialchars($workOrder['notes'] ?? '') ?></textarea>
                             </div>
 
+                            <?php $mailSource = $workOrder; $mailEditable = true; include __DIR__ . '/_mail_delivery.php'; ?>
+
                             <div class="pt-4 flex flex-wrap items-center gap-3">
                                 <button type="submit" class="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md text-white bg-primary-600 hover:bg-primary-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary-500">
                                     <?= t('wo.update') ?>
                                 </button>
+                                <p class="text-sm text-gray-500"><?= t('wo.update_also') ?></p>
                             </div>
                         </div>
                     </form>
@@ -456,6 +459,7 @@ ob_start();
                         <dd class="mt-1 text-sm text-gray-900"><?= nl2br(htmlspecialchars($workOrder['notes'])) ?></dd>
                     </div>
                     <?php endif; ?>
+                    <?php $mailSource = $workOrder; $mailEditable = false; include __DIR__ . '/_mail_delivery.php'; ?>
                 </div>
             </div>
         </div>
@@ -477,6 +481,9 @@ ob_start();
                     </button>
                 <?php endif; ?>
             </div>
+            <?php if ($canEdit): ?>
+                <p id="pendingAttachmentNote" class="hidden px-6 pt-4 text-sm text-primary-700"></p>
+            <?php endif; ?>
             <div class="px-6 py-4">
                 <?php if (!empty($attachments)): ?>
                     <div class="space-y-4">
@@ -825,22 +832,20 @@ $printOptions = $printOptions ?? ['has_disclaimer' => true, 'customer_signature'
         <div class="inline-block align-bottom bg-white rounded-lg px-4 pt-5 pb-4 text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full sm:p-6">
             <div class="flex items-center justify-between mb-4">
                 <h3 class="text-lg font-medium text-gray-900"><?= t('wo.add_attachment') ?></h3>
-                <button type="button" onclick="closeAddAttachmentModal()" class="text-gray-400 hover:text-gray-600">
+                <button type="button" onclick="closeAddAttachmentModal(true)" class="text-gray-400 hover:text-gray-600">
                     <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                     </svg>
                 </button>
             </div>
-            <form method="POST" action="<?= BASE_URL ?>/work-orders/view/<?= $workOrder['id'] ?>/attachments" enctype="multipart/form-data" data-attachment-upload>
-                <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
-                <input type="hidden" name="MAX_FILE_SIZE" value="<?= (int) $attachmentMaxBytes ?>">
+            <form method="GET" action="#" data-attachment-upload data-unsaved-ignore onsubmit="return false;">
                 <?php if (!($attachmentStorageWritable ?? true)): ?>
                     <p class="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"><?= t('wo.attachment_storage_not_writable') ?></p>
                 <?php endif; ?>
                 <div class="space-y-4">
                     <div>
                         <label for="attachment" class="block text-sm font-medium text-gray-700"><?= t('wo.attachment_file') ?></label>
-                        <input type="file" name="attachment" id="attachment" required<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?> class="mt-1 block w-full text-sm text-gray-700" data-max-bytes="<?= (int) $attachmentMaxBytes ?>" data-allowed="<?= htmlspecialchars(implode(',', $attachmentModel->allowedExtensions())) ?>"<?php if (!$attachmentModel->allowsAllTypes()): ?> accept="<?= htmlspecialchars(implode(',', array_map(function ($ext) { return '.' . $ext; }, $attachmentModel->allowedExtensions()))) ?>"<?php endif; ?>>
+                        <input type="file" name="attachment" id="attachment" form="workOrderContentsForm"<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?> class="mt-1 block w-full text-sm text-gray-700" data-max-bytes="<?= (int) $attachmentMaxBytes ?>" data-allowed="<?= htmlspecialchars(implode(',', $attachmentModel->allowedExtensions())) ?>"<?php if (!$attachmentModel->allowsAllTypes()): ?> accept="<?= htmlspecialchars(implode(',', array_map(function ($ext) { return '.' . $ext; }, $attachmentModel->allowedExtensions()))) ?>"<?php endif; ?>>
                         <p class="mt-1 text-xs text-gray-500">
                             <?= t('wo.attachment_limits', ['size' => htmlspecialchars($attachmentModel->formatSize($attachmentMaxBytes)), 'types' => htmlspecialchars($attachmentAllowedLabel)]) ?>
                         </p>
@@ -848,14 +853,14 @@ $printOptions = $printOptions ?? ['has_disclaimer' => true, 'customer_signature'
                     </div>
                     <div>
                         <label for="attachment_description" class="block text-sm font-medium text-gray-700"><?= t('wo.attachment_description') ?></label>
-                        <textarea id="attachment_description" name="attachment_description" rows="3"<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?> placeholder="<?= htmlspecialchars(t('wo.attachment_description_ph')) ?>" class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm bg-white"></textarea>
+                        <textarea id="attachment_description" name="attachment_description" form="workOrderContentsForm" rows="3"<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?> placeholder="<?= htmlspecialchars(t('wo.attachment_description_ph')) ?>" class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm bg-white"></textarea>
                     </div>
                 </div>
                 <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
-                    <button type="submit" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary-600 text-base font-medium text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed sm:ml-3 sm:w-auto sm:text-sm"<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?>>
+                    <button type="button" onclick="confirmPendingAttachment()" class="w-full inline-flex justify-center rounded-md border border-transparent shadow-sm px-4 py-2 bg-primary-600 text-base font-medium text-white hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed sm:ml-3 sm:w-auto sm:text-sm"<?= ($attachmentStorageWritable ?? true) ? '' : ' disabled' ?>>
                         <?= t('wo.add_attachment') ?>
                     </button>
-                    <button type="button" onclick="closeAddAttachmentModal()" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:w-auto sm:text-sm">
+                    <button type="button" onclick="closeAddAttachmentModal(true)" class="mt-3 w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 sm:mt-0 sm:w-auto sm:text-sm">
                         <?= t('common.cancel') ?>
                     </button>
                 </div>
@@ -1042,6 +1047,7 @@ const navigateWithUnsavedCheck = (function() {
     function dirtyForms(except) {
         return Array.from(document.querySelectorAll('form')).filter(form =>
             form !== except
+            && !form.hasAttribute('data-unsaved-ignore')
             && (form.getAttribute('method') || '').toUpperCase() === 'POST'
             && form.getClientRects().length > 0
             && Array.from(form.elements).some(isFieldDirty)
@@ -1146,6 +1152,9 @@ const navigateWithUnsavedCheck = (function() {
     // which run again when the user chooses to continue.
     document.addEventListener('submit', function(e) {
         const form = e.target;
+        if (form && form.hasAttribute('data-unsaved-ignore')) {
+            return;
+        }
         if (!bypassSubmitGuard) {
             const dirty = dirtyForms(form);
             if (dirty.length > 0) {
@@ -1564,7 +1573,44 @@ function openAddAttachmentModal() {
     modal.classList.remove('hidden');
 }
 
-function closeAddAttachmentModal() {
+function closeAddAttachmentModal(discard) {
+    const modal = document.getElementById('addAttachmentModal');
+    if (discard) {
+        const input = document.getElementById('attachment');
+        const description = document.getElementById('attachment_description');
+        const note = document.getElementById('pendingAttachmentNote');
+        if (input) {
+            input.value = '';
+        }
+        if (description) {
+            description.value = '';
+        }
+        if (note) {
+            note.textContent = '';
+            note.classList.add('hidden');
+        }
+    }
+    if (modal) {
+        modal.classList.add('hidden');
+    }
+}
+
+function confirmPendingAttachment() {
+    const modalForm = document.querySelector('#addAttachmentModal form');
+    const error = typeof validateAttachmentUpload === 'function' ? validateAttachmentUpload(modalForm) : '';
+    if (error) {
+        if (typeof showAttachmentUploadError === 'function') {
+            showAttachmentUploadError(modalForm, error);
+        }
+        return;
+    }
+    const input = document.getElementById('attachment');
+    const note = document.getElementById('pendingAttachmentNote');
+    if (note && input && input.files && input.files[0]) {
+        const template = <?= json_encode(t('wo.attachment_pending')) ?>;
+        note.textContent = template.replace('{name}', input.files[0].name);
+        note.classList.remove('hidden');
+    }
     const modal = document.getElementById('addAttachmentModal');
     if (modal) {
         modal.classList.add('hidden');

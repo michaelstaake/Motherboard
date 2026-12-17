@@ -2,7 +2,7 @@
 require_once ROOT_PATH . '/core/Crypto.php';
 
 class Schema {
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     public static function needsMigration(Database $database): bool {
         $pdo = $database->connect();
@@ -37,6 +37,7 @@ class Schema {
             $pdo->exec("ALTER TABLE work_orders ADD COLUMN remarks TEXT NULL{$after}");
         }
 
+        self::ensureMailDelivery($pdo);
         self::ensureUserPreferences($pdo);
         self::ensureSecurityStorage($pdo);
         self::ensureAttachmentsTable($pdo);
@@ -51,6 +52,22 @@ class Schema {
              ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = NOW()"
         );
         $stmt->execute([(string) self::VERSION]);
+    }
+
+    private static function ensureMailDelivery(PDO $pdo): void {
+        if (!self::tableExists($pdo, 'work_orders')) {
+            return;
+        }
+        $columns = self::tableColumns($pdo, 'work_orders');
+        if (!in_array('delivered_via_mail', $columns, true)) {
+            $pdo->exec('ALTER TABLE work_orders ADD COLUMN delivered_via_mail TINYINT(1) NOT NULL DEFAULT 0');
+        }
+        if (!in_array('return_address', $columns, true)) {
+            $pdo->exec('ALTER TABLE work_orders ADD COLUMN return_address TEXT NULL');
+        }
+        if (!in_array('return_tracking_number', $columns, true)) {
+            $pdo->exec('ALTER TABLE work_orders ADD COLUMN return_tracking_number VARCHAR(100) NULL');
+        }
     }
 
     private static function ensureUserPreferences(PDO $pdo): void {

@@ -720,6 +720,51 @@
             ?>
         });
 
+        // Remember the scroll position across a save so the page does not jump to the top.
+        (function () {
+            var key = 'motherboard-scroll';
+            document.addEventListener('submit', function (event) {
+                var form = event.target;
+                if (!form || event.defaultPrevented) {
+                    return;
+                }
+                if ((form.getAttribute('method') || '').toUpperCase() !== 'POST') {
+                    return;
+                }
+                try {
+                    sessionStorage.setItem(key, JSON.stringify({
+                        path: location.pathname + location.search,
+                        y: window.scrollY
+                    }));
+                } catch (err) {}
+            });
+            var raw = null;
+            try {
+                raw = sessionStorage.getItem(key);
+            } catch (err) {
+                raw = null;
+            }
+            if (!raw) {
+                return;
+            }
+            try {
+                sessionStorage.removeItem(key);
+            } catch (err) {}
+            var saved = null;
+            try {
+                saved = JSON.parse(raw);
+            } catch (err) {
+                saved = null;
+            }
+            if (!saved || saved.path !== location.pathname + location.search) {
+                return;
+            }
+            var y = Number(saved.y) || 0;
+            requestAnimationFrame(function () {
+                window.scrollTo(0, y);
+            });
+        })();
+
         // Add form validation before submission
         document.addEventListener('submit', function(e) {
             const form = e.target;

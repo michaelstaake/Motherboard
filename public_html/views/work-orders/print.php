@@ -134,6 +134,12 @@ $divider = $condensed ? 'pt-1 mt-2' : 'border-t border-gray-300 pt-3 mt-4';
             </div>
         </div>
 
+        <?php if (!empty($workOrder['delivered_via_mail'])): ?>
+        <div class="<?= $boxClass ?> print-avoid-break">
+            <?php $mailSource = $workOrder; $mailEditable = false; $mailCompact = true; include __DIR__ . '/_mail_delivery.php'; ?>
+        </div>
+        <?php endif; ?>
+
         <!-- Row 3: Problem Description (Full Width) -->
         <div class="<?= $boxClass ?> print-avoid-break">
             <h3 class="text-sm font-semibold text-gray-900 mb-2"><?= t('wo.problem') ?></h3>
