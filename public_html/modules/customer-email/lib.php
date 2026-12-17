@@ -205,6 +205,7 @@ function motherboard_customer_email_render(string $event, array $data, ?Settings
         'company' => $companyName,
         'number' => (string) ($data['number'] ?? ''),
         'name' => (string) ($data['name'] ?? ''),
+        'price' => (string) ($data['price'] ?? ''),
         'app_name' => APP_NAME,
     ];
 
@@ -219,6 +220,11 @@ function motherboard_customer_email_render(string $event, array $data, ?Settings
     }
     if ($status !== '') {
         $details[] = [t('customer_email.detail_status'), tlabel('status', $status)];
+    }
+    // The ready-for-pickup email always lists the amount due, even when a shop's own
+    // wording does not use {price}. Other events only show it if the template uses the token.
+    if ($event === 'completed' && $vars['price'] !== '') {
+        $details[] = [t('customer_email.detail_amount_due'), $vars['price']];
     }
 
     $contact = array_values(array_filter([
@@ -342,12 +348,7 @@ function motherboard_customer_email_notify(int $workOrderId, string $event): voi
             $name = trim((string) ($workOrder['customer_company'] ?? ''));
         }
 
-        $sent = motherboard_customer_email_send($event, $to, [
-            'number' => (string) $workOrderId,
-            'name' => $name,
-            'status' => (string) ($workOrder['status'] ?? ''),
-            'device' => trim(($workOrder['computer'] ?? '') . ' ' . ($workOrder['model'] ?? '')),
-        ], $settings);
+        $sent = motherboard_customer_email_send($event, $to, motherboard_customer_email_work_order_data($workOrder, $name), $settings);
 
         if ($sent) {
             $events->markSent($workOrderId, $event);
@@ -368,4 +369,75 @@ function motherboard_customer_email_notify(int $workOrderId, string $event): voi
     } catch (Throwable $e) {
         error_log('Customer email (' . $event . ') for work order #' . $workOrderId . ' failed: ' . $e->getMessage());
     }
+}
+
+/**
+ * Payload shared by automatic mail and an explicit resend. {price} is the amount due
+ * shown on the work order (grand total, including tax). It is empty when inventory is off.
+ */
+function motherboard_customer_email_work_order_data(array $workOrder, string $name): array {
+    return [
+        'number' => (string) ($workOrder['id'] ?? ''),
+        'name' => $name,
+        'status' => (string) ($workOrder['status'] ?? ''),
+        'device' => trim(($workOrder['computer'] ?? '') . ' ' . ($workOrder['model'] ?? '')),
+        'price' => (string) Hooks::applyFilters('work_order.amount_due', '', $workOrder),
+    ];
+}
+
+/**
+ * The event a resend should use when nothing has been recorded yet.
+ */
+function motherboard_customer_email_resend_event(array $workOrder): string {
+    $latest = (new CustomerEmailEvent())->latest((int) ($workOrder['id'] ?? 0));
+    if ($latest && motherboard_customer_email_is_event((string) $latest['event'])) {
+        return (string) $latest['event'];
+    }
+    $fromStatus = motherboard_customer_email_event_for_status((string) ($workOrder['status'] ?? ''));
+    return $fromStatus ?? 'created';
+}
+
+/**
+ * Sends the last email again to the customer's current address. This is a staff action,
+ * so it still sends when automatic email for that event is switched off or this work
+ * order has emails disabled. Returns a flash message; throws nothing.
+ */
+function motherboard_customer_email_resend(int $workOrderId): array {
+    $workOrder = (new WorkOrder())->getWorkOrderById($workOrderId);
+    if (!$workOrder) {
+        return ['ok' => false, 'message' => t('customer_email.preview_invalid')];
+    }
+
+    $to = trim((string) ($workOrder['customer_email'] ?? ''));
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'message' => t('customer_email.unavailable_help')];
+    }
+
+    $event = motherboard_customer_email_resend_event($workOrder);
+    $type = t('customer_email.' . $event . '.name');
+    $name = trim((string) ($workOrder['customer_name'] ?? ''));
+    if ($name === '') {
+        $name = trim((string) ($workOrder['customer_company'] ?? ''));
+    }
+
+    $events = new CustomerEmailEvent();
+    $events->claim($workOrderId, $event);
+    $sent = motherboard_customer_email_send($event, $to, motherboard_customer_email_work_order_data($workOrder, $name));
+    $workOrderModel = new WorkOrder();
+    if ($sent) {
+        $events->markSent($workOrderId, $event);
+        $workOrderModel->logWorkOrderAction(
+            $workOrderId,
+            'customer_email_resent',
+            t('customer_email.log_resent', ['type' => $type, 'email' => $to])
+        );
+        return ['ok' => true, 'message' => t('customer_email.resent', ['type' => $type, 'email' => $to])];
+    }
+
+    $workOrderModel->logWorkOrderAction(
+        $workOrderId,
+        'customer_email_failed',
+        t('customer_email.log_failed', ['type' => $type, 'email' => $to])
+    );
+    return ['ok' => false, 'message' => t('customer_email.resend_failed', ['type' => $type, 'email' => $to])];
 }
