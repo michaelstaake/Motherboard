@@ -61,19 +61,64 @@ class WorkOrderWarranty extends Model {
     }
 
     /**
-     * The customer's other work orders, newest first, for the reference picker.
+     * Whether this customer has any other work order the picker could point at.
+     * A single existence check, so a walk-in customer with thousands of jobs does
+     * not have to be loaded just to show the warranty box.
      */
-    public function referenceOptions(int $customerId, int $excludeWorkOrderId = 0): array {
+    public function hasOtherWorkOrders(int $customerId, int $excludeWorkOrderId = 0): bool {
+        if ($customerId <= 0) {
+            return false;
+        }
+        $stmt = $this->db->prepare('SELECT 1 FROM work_orders WHERE customer_id = ? AND id <> ? LIMIT 1');
+        $stmt->execute([$customerId, $excludeWorkOrderId]);
+        return (bool) $stmt->fetchColumn();
+    }
+
+    /**
+     * One work order, only if it belongs to this customer. Used to label a reference
+     * that was already chosen, without loading the rest of the history.
+     */
+    public function findReference(int $customerId, int $workOrderId): ?array {
+        if ($customerId <= 0 || $workOrderId <= 0) {
+            return null;
+        }
+        $stmt = $this->db->prepare('
+            SELECT id, computer, model, status, created_at
+            FROM work_orders
+            WHERE id = ? AND customer_id = ?
+            LIMIT 1
+        ');
+        $stmt->execute([$workOrderId, $customerId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
+    /**
+     * A short page of this customer's other work orders for the typeahead.
+     * An empty query returns the newest ones. Never the whole history.
+     */
+    public function searchReferences(int $customerId, string $query, int $excludeWorkOrderId = 0, int $limit = 20): array {
         if ($customerId <= 0) {
             return [];
         }
-        $stmt = $this->db->prepare("
+        $limit = max(1, min(50, $limit));
+        $sql = '
             SELECT id, computer, model, status, created_at
             FROM work_orders
             WHERE customer_id = ? AND id <> ?
-            ORDER BY id DESC
-        ");
-        $stmt->execute([$customerId, $excludeWorkOrderId]);
+        ';
+        $params = [$customerId, $excludeWorkOrderId];
+        $query = trim($query);
+        if ($query !== '') {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $query) . '%';
+            $sql .= ' AND (computer LIKE ? OR model LIKE ? OR CAST(id AS CHAR) LIKE ?)';
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+        $sql .= ' ORDER BY id DESC LIMIT ' . $limit;
+        $stmt = $this->db->prepare($sql);
+        $stmt->execute($params);
         return $stmt->fetchAll();
     }
 
