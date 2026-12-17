@@ -138,6 +138,21 @@ class InventoryWorkOrderProduct extends Model {
      * Overrides the price on this line only. The product's own price in inventory is untouched,
      * and later additions of the same product merge into this line at the overridden price.
      */
+    /**
+     * Renames this line only. The catalog product keeps its own name; custom and one-off
+     * repairs need a label that is not a second product.
+     */
+    public function updateName(int $lineId, string $name): void {
+        $name = trim($name);
+        if ($name === '' || mb_strlen($name) > 255) {
+            throw new Exception(t('inventory.product_required'));
+        }
+        $this->update($lineId, [
+            'product_name' => $name,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
     public function updatePrice(int $lineId, $price): void {
         if (!is_numeric($price)) {
             throw new Exception(t('inventory.invalid_line_price'));

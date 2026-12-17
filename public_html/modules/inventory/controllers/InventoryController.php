@@ -79,6 +79,7 @@ class InventoryController extends Controller {
             'error' => '',
             'message' => '',
             'csrf_token' => $this->generateCSRF(),
+            'productRestore' => $this->takeProductRestore(),
         ], 'inventory/index');
     }
 
@@ -233,6 +234,7 @@ class InventoryController extends Controller {
             $this->logger->log('inventory_product_created', "Product '{$data['name']}' created", $_SESSION['user_id']);
             $this->redirectInventory('message', t('inventory.product_created'));
         } catch (Exception $e) {
+            $this->rememberProductForm($e);
             $this->redirectInventory('error', $e->getMessage());
         }
     }
@@ -252,6 +254,7 @@ class InventoryController extends Controller {
             $this->logger->log('inventory_product_updated', "Product '{$data['name']}' updated", $_SESSION['user_id']);
             $this->redirectInventory('message', t('inventory.product_updated'));
         } catch (Exception $e) {
+            $this->rememberProductForm($e, (int) $id);
             $this->redirectInventory('error', $e->getMessage());
         }
     }
@@ -278,6 +281,17 @@ class InventoryController extends Controller {
      * Typeahead backing the Add Product modal. Matches on product name and item
      * number only, and is limited to the same set the modal's select offers.
      */
+    public function checkItemNumber() {
+        $this->requireTechnician();
+        $raw = (string) ($_GET['item_number'] ?? '');
+        $slug = motherboard_inventory_slugify_item_number($raw);
+        $ignoreId = (int) ($_GET['ignore_id'] ?? 0);
+        $this->json([
+            'item_number' => $slug,
+            'taken' => $slug !== '' && $this->productModel->isItemNumberTaken($slug, $ignoreId > 0 ? $ignoreId : null),
+        ]);
+    }
+
     public function searchWorkOrderProducts($id) {
         header('Content-Type: application/json');
         $this->requireWorkOrderEditor();
@@ -428,7 +442,28 @@ class InventoryController extends Controller {
             'price' => trim((string) ($_POST['price'] ?? '0')),
             'stock' => trim((string) ($_POST['stock'] ?? '0')),
             'taxable' => isset($_POST['taxable']) ? 1 : 0,
+            'generate_item_number' => ($_POST['generate_item_number'] ?? '') === '1' ? 1 : 0,
         ];
+    }
+
+    private function rememberProductForm(Exception $e, ?int $id = null): void {
+        $_SESSION['inventory_product_restore'] = [
+            'id' => $id,
+            'name' => (string) ($_POST['name'] ?? ''),
+            'item_number' => (string) ($_POST['item_number'] ?? ''),
+            'description' => (string) ($_POST['description'] ?? ''),
+            'category_id' => (string) ($_POST['category_id'] ?? ''),
+            'price' => (string) ($_POST['price'] ?? ''),
+            'stock' => (string) ($_POST['stock'] ?? ''),
+            'taxable' => isset($_POST['taxable']),
+            'error' => $e->getMessage(),
+        ];
+    }
+
+    private function takeProductRestore(): ?array {
+        $restore = $_SESSION['inventory_product_restore'] ?? null;
+        unset($_SESSION['inventory_product_restore']);
+        return is_array($restore) ? $restore : null;
     }
 
     private function requirePost(): void {

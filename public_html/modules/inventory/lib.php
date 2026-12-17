@@ -183,6 +183,134 @@ function motherboard_inventory_is_custom_item(?string $itemNumber): bool {
     return motherboard_inventory_slugify_item_number((string) $itemNumber) === motherboard_inventory_custom_item_number();
 }
 
+/**
+ * Applies line edits and newly staged products that were posted with the work order
+ * itself, so quantity, price, name, and new lines save together with the rest of the order.
+ * Each line method commits on its own. A later line that fails leaves the earlier ones saved.
+ */
+function motherboard_inventory_apply_work_order_extras(int $workOrderId): void {
+    motherboard_inventory_load_models();
+    require_once ROOT_PATH . '/models/WorkOrder.php';
+
+    $lines = new InventoryWorkOrderProduct();
+    $products = new InventoryProduct();
+    $workOrders = new WorkOrder();
+
+    $quantities = is_array($_POST['line_quantity'] ?? null) ? $_POST['line_quantity'] : [];
+    $prices = is_array($_POST['line_price'] ?? null) ? $_POST['line_price'] : [];
+    $names = is_array($_POST['line_name'] ?? null) ? $_POST['line_name'] : [];
+    $ids = array_unique(array_map('intval', array_merge(array_keys($quantities), array_keys($prices), array_keys($names))));
+
+    foreach ($ids as $lineId) {
+        if ($lineId <= 0) {
+            continue;
+        }
+        $line = $lines->findLine($lineId);
+        if (!$line || (int) $line['work_order_id'] !== $workOrderId) {
+            throw new Exception(t('inventory.line_not_found'));
+        }
+
+        if (array_key_exists($lineId, $quantities) || array_key_exists((string) $lineId, $quantities)) {
+            $quantity = (int) ($quantities[$lineId] ?? $quantities[(string) $lineId]);
+            if ($quantity !== (int) $line['quantity']) {
+                $lines->updateQuantity($lineId, $quantity, $products);
+                $workOrders->logWorkOrderAction(
+                    $workOrderId,
+                    'inventory_quantity_updated',
+                    t('inventory.log_qty', [
+                        'name' => $line['product_name'],
+                        'old' => (string) $line['quantity'],
+                        'new' => (string) $quantity,
+                    ])
+                );
+                $line['quantity'] = $quantity;
+            }
+        }
+
+        if (array_key_exists($lineId, $prices) || array_key_exists((string) $lineId, $prices)) {
+            $price = trim((string) ($prices[$lineId] ?? $prices[(string) $lineId]));
+            if ($price !== '' && number_format((float) $price, 2, '.', '') !== number_format((float) $line['unit_price'], 2, '.', '')) {
+                $lines->updatePrice($lineId, $price);
+                $workOrders->logWorkOrderAction(
+                    $workOrderId,
+                    'inventory_price_updated',
+                    t('inventory.log_price', [
+                        'name' => $line['product_name'],
+                        'old' => motherboard_inventory_format_money($line['unit_price']),
+                        'new' => motherboard_inventory_format_money($price),
+                    ])
+                );
+            }
+        }
+
+        if (array_key_exists($lineId, $names) || array_key_exists((string) $lineId, $names)) {
+            $name = trim((string) ($names[$lineId] ?? $names[(string) $lineId]));
+            if ($name !== '' && $name !== (string) $line['product_name']) {
+                $lines->updateName($lineId, $name);
+                $workOrders->logWorkOrderAction(
+                    $workOrderId,
+                    'inventory_name_updated',
+                    t('inventory.log_name', ['old' => (string) $line['product_name'], 'new' => $name])
+                );
+                $line['product_name'] = $name;
+            }
+        }
+    }
+
+    $newIds = $_POST['new_line_product_id'] ?? [];
+    if (!is_array($newIds) || !$newIds) {
+        return;
+    }
+    if (count($newIds) > 30) {
+        throw new Exception(t('inventory.wo_too_many'));
+    }
+
+    foreach ($newIds as $index => $productId) {
+        $productId = trim((string) $productId);
+        $quantity = (int) ($_POST['new_line_quantity'][$index] ?? 1);
+        if ($productId === motherboard_inventory_custom_item_number()) {
+            $name = trim((string) ($_POST['new_line_name'][$index] ?? ''));
+            $lines->addCustomProduct($workOrderId, [
+                'name' => $name,
+                'description' => trim((string) ($_POST['new_line_description'][$index] ?? '')),
+                'price' => trim((string) ($_POST['new_line_price'][$index] ?? '0')),
+                'quantity' => $quantity,
+                'taxable' => !empty($_POST['new_line_taxable'][$index]) ? 1 : 0,
+            ], $products);
+            $workOrders->logWorkOrderAction(
+                $workOrderId,
+                'inventory_product_added',
+                t('inventory.log_added', ['name' => $name, 'qty' => (string) $quantity])
+            );
+            continue;
+        }
+
+        $catalogId = (int) $productId;
+        if ($catalogId <= 0) {
+            throw new Exception(t('inventory.select_product'));
+        }
+        $product = $products->findById($catalogId);
+        if (!$product || $products->isCustomProduct($product)) {
+            throw new Exception(t('inventory.product_not_found'));
+        }
+        $lineId = $lines->addProduct($workOrderId, $catalogId, $quantity, $products);
+        $workOrders->logWorkOrderAction(
+            $workOrderId,
+            'inventory_product_added',
+            t('inventory.log_added', ['name' => $product['name'], 'qty' => (string) $quantity])
+        );
+
+        $postedName = trim((string) ($_POST['new_line_name'][$index] ?? ''));
+        if ($postedName !== '' && $postedName !== (string) $product['name']) {
+            $lines->updateName($lineId, $postedName);
+        }
+        $postedPrice = trim((string) ($_POST['new_line_price'][$index] ?? ''));
+        if ($postedPrice !== '' && number_format((float) $postedPrice, 2, '.', '') !== number_format((float) $product['price'], 2, '.', '')) {
+            $lines->updatePrice($lineId, $postedPrice);
+        }
+    }
+}
+
 function motherboard_inventory_load_models(): void {
     require_once ROOT_PATH . '/core/Model.php';
     require_once motherboard_inventory_path() . '/models/InventoryCategory.php';
