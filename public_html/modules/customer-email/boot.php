@@ -30,6 +30,7 @@ Hooks::addAction('schema.migrate', function (Database $database): void {
 
 Hooks::addAction('router.register', function (Router $router) use ($customerEmailController): void {
     $router->addRoute('/module-manager/customer-email/preview', 'CustomerEmailController', 'preview', $customerEmailController);
+    $router->addRoute('/work-orders/view/{id}/customer-email/resend', 'CustomerEmailController', 'resend', $customerEmailController);
     $router->addRoute('/work-orders/view/{id}/customer-email', 'CustomerEmailController', 'toggle', $customerEmailController);
 });
 
@@ -40,6 +41,8 @@ Hooks::addAction('work_order.view.after_customer_info', function (array $workOrd
     }
     $hasAddress = filter_var(trim((string) ($workOrder['customer_email'] ?? '')), FILTER_VALIDATE_EMAIL) !== false;
     $disabled = (new CustomerEmailOptOut())->isDisabled($workOrderId);
+    $resendEvent = motherboard_customer_email_resend_event($workOrder);
+    $resendType = t('customer_email.' . $resendEvent . '.name');
     $canEdit = !empty($context['canEdit']);
     $csrf_token = $context['csrf_token'] ?? '';
     include $customerEmailPath . '/views/work-order-section.php';

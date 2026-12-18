@@ -1,5 +1,5 @@
 <?php
-$version = '26.100';
+$version = '26.101';
 $channel = 'release';
 
 // Releases before 26.100 used a four-segment scheme (e.g. 26.10.8.6). Code that still

@@ -45,7 +45,7 @@ $sortHeader = static function (string $column, string $label) use ($sortColumn, 
         </div>
         <div class="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
             <div class="relative inline-flex rounded-md shadow-sm" data-split-menu>
-                <button type="button" onclick="openProductModal()" class="inline-flex items-center justify-center whitespace-nowrap rounded-l-md border border-transparent bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
+                <button type="button" onclick="openProductModal(null, <?= $categoryId ? (int) $categoryId : 'null' ?>)" class="inline-flex items-center justify-center whitespace-nowrap rounded-l-md border border-transparent bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2">
                     <?= t('inventory.add_product') ?>
                 </button>
                 <button type="button" onclick="toggleSplitMenu(event, this)" class="inline-flex items-center rounded-r-md border border-transparent border-l-primary-700 bg-primary-600 px-2 py-2 text-white hover:bg-primary-700 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2" aria-haspopup="true" aria-expanded="false" aria-label="<?= htmlspecialchars(t('common.actions')) ?>" title="<?= htmlspecialchars(t('common.actions')) ?>">
@@ -291,7 +291,16 @@ $sortHeader = static function (string $column, string $label) use ($sortColumn, 
         <h3 id="productModalTitle" class="text-lg font-medium text-gray-900 mb-4"><?= t('inventory.add_product') ?></h3>
         <form id="productForm" method="POST" action="<?= BASE_URL ?>/inventory/products">
             <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrf_token) ?>">
+            <input type="hidden" name="generate_item_number" id="product_generate_item_number" value="">
             <?= $returnFields ?>
+            <div id="productFormError" class="hidden mb-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"></div>
+            <div id="productSkuPrompt" class="hidden mb-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-3 text-sm text-amber-900">
+                <p><?= t('inventory.item_number_generate_ask') ?></p>
+                <div class="mt-3 flex justify-end gap-2">
+                    <button type="button" id="productSkuPromptCancel" class="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-md hover:bg-gray-50"><?= t('common.cancel') ?></button>
+                    <button type="button" id="productSkuPromptConfirm" class="px-3 py-1.5 text-sm font-medium text-white bg-primary-600 border border-transparent rounded-md hover:bg-primary-700"><?= t('inventory.item_number_generate_confirm') ?></button>
+                </div>
+            </div>
             <div class="mb-4">
                 <label for="product_category_id" class="block text-sm font-medium text-gray-700"><?= t('inventory.category') ?></label>
                 <select id="product_category_id" name="category_id" class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm bg-white">
@@ -461,10 +470,27 @@ document.querySelectorAll('tr[data-product]').forEach(function (row) {
         }
     });
 });
+function hideProductFormNotices() {
+    document.getElementById('productFormError')?.classList.add('hidden');
+    document.getElementById('productSkuPrompt')?.classList.add('hidden');
+    const generate = document.getElementById('product_generate_item_number');
+    if (generate) {
+        generate.value = '';
+    }
+}
+function showProductFormError(message) {
+    const errorEl = document.getElementById('productFormError');
+    if (!errorEl) {
+        return;
+    }
+    errorEl.textContent = message;
+    errorEl.classList.remove('hidden');
+}
 function openProductModal(product, categoryId) {
     const form = document.getElementById('productForm');
     const title = document.getElementById('productModalTitle');
     form.reset();
+    hideProductFormNotices();
     editingProduct = product || null;
     // Only an existing product can be deleted.
     document.getElementById('productDeleteButton').classList.toggle('hidden', !editingProduct);
@@ -491,6 +517,7 @@ function openProductModal(product, categoryId) {
 function closeProductModal() {
     document.getElementById('productModal').classList.add('hidden');
     document.getElementById('productForm').reset();
+    hideProductFormNotices();
 }
 function openDeleteProductModal() {
     if (!editingProduct) {
@@ -538,10 +565,88 @@ function closeDeleteProductModal() {
         field.value = slug;
         field.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    document.getElementById('productForm').addEventListener('submit', function () {
+    const skuExistsText = <?= json_encode(t('inventory.item_number_exists')) ?>;
+    const skuCheckUrl = <?= json_encode(BASE_URL . '/inventory/products/sku-check') ?>;
+
+    function skuTaken(itemNumber) {
+        const ignore = editingProduct && editingProduct.id ? '&ignore_id=' + encodeURIComponent(editingProduct.id) : '';
+        return fetch(skuCheckUrl + '?item_number=' + encodeURIComponent(itemNumber) + ignore, { headers: { 'Accept': 'application/json' } })
+            .then(function (response) { return response.json(); })
+            .then(function (data) { return !!(data && data.taken); });
+    }
+
+    field.addEventListener('blur', function () {
+        const value = slugifyItemNumber(field.value);
+        field.value = value;
+        if (value === '') {
+            return;
+        }
+        skuTaken(value).then(function (taken) {
+            if (taken && field.value === value) {
+                showProductFormError(skuExistsText);
+            }
+        }).catch(function () {});
+    });
+
+    document.getElementById('productSkuPromptCancel').addEventListener('click', function () {
+        document.getElementById('productSkuPrompt').classList.add('hidden');
+        field.focus();
+    });
+    document.getElementById('productSkuPromptConfirm').addEventListener('click', function () {
+        document.getElementById('product_generate_item_number').value = '1';
+        document.getElementById('productForm').submit();
+    });
+
+    document.getElementById('productForm').addEventListener('submit', function (event) {
         field.value = slugifyItemNumber(field.value);
+        document.getElementById('product_generate_item_number').value = '';
+        hideProductFormNotices();
+        if (field.value === '') {
+            const slug = slugifyItemNumber(nameField.value);
+            event.preventDefault();
+            if (!slug) {
+                showProductFormError(<?= json_encode(t('inventory.product_required')) ?>);
+                nameField.focus();
+                return;
+            }
+            document.getElementById('productSkuPrompt').classList.remove('hidden');
+            return;
+        }
+        event.preventDefault();
+        const submitted = field.value;
+        skuTaken(submitted).then(function (taken) {
+            if (taken) {
+                showProductFormError(skuExistsText);
+                field.focus();
+                return;
+            }
+            document.getElementById('productForm').submit();
+        }).catch(function () {
+            document.getElementById('productForm').submit();
+        });
     });
 })();
+
+const productRestore = <?= json_encode($productRestore ?? null, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+if (productRestore) {
+    if (productRestore.id) {
+        openProductModal(productRestore);
+    } else {
+        openProductModal(null, productRestore.category_id || null);
+        document.getElementById('product_name').value = productRestore.name || '';
+        document.getElementById('product_item_number').value = productRestore.item_number || '';
+        document.getElementById('product_description').value = productRestore.description || '';
+        document.getElementById('product_price').value = productRestore.price || '0.00';
+        document.getElementById('product_stock').value = productRestore.stock || '0';
+        document.getElementById('product_taxable').checked = !!productRestore.taxable;
+        if (productRestore.category_id) {
+            document.getElementById('product_category_id').value = String(productRestore.category_id);
+        }
+    }
+    if (productRestore.error) {
+        showProductFormError(productRestore.error);
+    }
+}
 </script>
 
 <?php

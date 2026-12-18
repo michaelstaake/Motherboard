@@ -132,6 +132,11 @@ ob_start();
                     <dd class="mt-1 text-sm text-gray-900 whitespace-pre-wrap"><?= nl2br(htmlspecialchars($workOrder['remarks'])) ?></dd>
                 </div>
                 <?php endif; ?>
+                <?php if (!empty($workOrder['delivered_via_mail'])): ?>
+                <div class="sm:col-span-2">
+                    <?php $mailSource = $workOrder; $mailEditable = false; include __DIR__ . '/_mail_delivery.php'; ?>
+                </div>
+                <?php endif; ?>
                 <div class="sm:col-span-2">
                     <dt class="text-sm font-medium text-gray-500"><?= t('wo.problem') ?></dt>
                     <dd class="mt-1 text-sm text-gray-900"><?= nl2br(htmlspecialchars($workOrder['description'] ?? '')) ?></dd>

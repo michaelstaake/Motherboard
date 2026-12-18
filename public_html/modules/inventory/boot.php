@@ -32,6 +32,7 @@ Hooks::addAction('router.register', function (Router $router) use ($inventoryCon
     $router->addRoute('/inventory/categories', 'InventoryController', 'createCategory', $inventoryController);
     $router->addRoute('/inventory/categories/{id}', 'InventoryController', 'updateCategory', $inventoryController);
     $router->addRoute('/inventory/categories/{id}/delete', 'InventoryController', 'deleteCategory', $inventoryController);
+    $router->addRoute('/inventory/products/sku-check', 'InventoryController', 'checkItemNumber', $inventoryController);
     $router->addRoute('/inventory/products', 'InventoryController', 'createProduct', $inventoryController);
     $router->addRoute('/inventory/products/{id}', 'InventoryController', 'updateProduct', $inventoryController);
     $router->addRoute('/inventory/products/{id}/delete', 'InventoryController', 'deleteProduct', $inventoryController);
@@ -82,6 +83,19 @@ Hooks::addAction('work_order.delete.transaction', function (int $id, Database $d
     $lineModel = new InventoryWorkOrderProduct($database);
     $productModel = new InventoryProduct($database);
     $lineModel->restoreStockForWorkOrder($id, $productModel);
+});
+
+Hooks::addAction('work_order.update.extras', function (int $workOrderId): void {
+    motherboard_inventory_apply_work_order_extras($workOrderId);
+});
+
+Hooks::addFilter('work_order.amount_due', function (string $amount, array $workOrder): string {
+    if (empty($workOrder['id'])) {
+        return $amount;
+    }
+    $lines = (new InventoryWorkOrderProduct())->getByWorkOrder((int) $workOrder['id']);
+    $totals = motherboard_inventory_work_order_totals($lines);
+    return motherboard_inventory_format_money($totals['grand_total']);
 });
 
 Hooks::addFilter('module.settings.save.inventory', function (array $result, array $post, Settings $settings): array {

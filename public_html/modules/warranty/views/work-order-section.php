@@ -1,6 +1,5 @@
 <?php
 $warranty = $warranty ?? null;
-$previousWorkOrders = $previousWorkOrders ?? [];
 $canEdit = !empty($canEdit);
 $csrf_token = $csrf_token ?? '';
 $workOrderId = (int) ($workOrder['id'] ?? 0);
@@ -70,22 +69,7 @@ $showReference = $warranty && $referenceId;
                         </div>
                     </div>
                     <div id="warrantyModalReferenceWrap" class="<?= $warranty ? '' : 'hidden' ?>">
-                        <?php if (empty($previousWorkOrders)): ?>
-                            <p class="text-sm text-gray-500"><?= t('warranty.no_previous') ?></p>
-                        <?php else: ?>
-                            <label for="warranty_modal_reference" class="block text-sm font-medium text-gray-700"><?= t('warranty.reference') ?></label>
-                            <select id="warranty_modal_reference"
-                                    name="warranty_reference_work_order_id"
-                                    class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 sm:text-sm bg-white">
-                                <option value=""><?= t('warranty.reference_none') ?></option>
-                                <?php foreach ($previousWorkOrders as $previous): ?>
-                                    <option value="<?= (int) $previous['id'] ?>" <?= (int) $referenceId === (int) $previous['id'] ? 'selected' : '' ?>>
-                                        <?= htmlspecialchars(motherboard_warranty_option_label($previous)) ?>
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                            <p class="mt-1 text-sm text-gray-500"><?= t('warranty.reference_help') ?></p>
-                        <?php endif; ?>
+                        <?php include __DIR__ . '/reference-picker.php'; ?>
                     </div>
                 </div>
                 <div class="mt-5 sm:mt-4 sm:flex sm:flex-row-reverse">
