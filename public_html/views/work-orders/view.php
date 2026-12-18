@@ -331,28 +331,31 @@ ob_start();
                     <a href="<?= BASE_URL ?>/customers/view/<?= $workOrder['customer_id'] ?>" class="text-sm font-medium text-primary-600 hover:text-primary-500"><?= t('wo.view_customer') ?></a>
                 </div>
                 <div class="px-6 py-4">
-                    <div class="space-y-3">
-                        <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <div class="text-lg font-semibold text-gray-900 select-text"><?= htmlspecialchars($workOrder['customer_name']) ?></div>
-                                <?php if ($workOrder['customer_company']): ?>
-                                <div class="text-sm text-gray-600 select-text"><?= htmlspecialchars($workOrder['customer_company']) ?></div>
-                                <?php endif; ?>
-                            </div>
-                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_name']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
+                    <?php
+                    $customerCopyRows = [
+                        ['value' => $workOrder['customer_name'] ?? '', 'class' => 'text-lg font-semibold text-gray-900', 'label' => t('js.copy_name')],
+                    ];
+                    if (!empty($workOrder['customer_company'])) {
+                        $customerCopyRows[] = ['value' => $workOrder['customer_company'], 'class' => 'text-sm text-gray-600', 'label' => t('js.copy_company')];
+                    }
+                    if (!empty($workOrder['customer_phone'])) {
+                        $customerCopyRows[] = ['value' => $workOrder['customer_phone'], 'class' => 'text-base font-medium text-gray-900', 'label' => t('js.copy_phone')];
+                    }
+                    if (!empty($workOrder['customer_email'])) {
+                        $customerCopyRows[] = ['value' => $workOrder['customer_email'], 'class' => 'text-sm text-gray-600 break-words', 'label' => t('js.copy_email')];
+                    }
+                    ?>
+                    <div class="space-y-2">
+                        <?php foreach ($customerCopyRows as $row): ?>
+                        <div class="flex items-center gap-1 min-w-0">
+                            <div class="<?= $row['class'] ?> select-text min-w-0"><?= htmlspecialchars($row['value']) ?></div>
+                            <button type="button" onclick="copyCustomerDetail(this, <?= htmlspecialchars(json_encode($row['value']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars($row['label']) ?>" aria-label="<?= htmlspecialchars($row['label']) ?>" class="shrink-0 inline-flex items-center justify-center h-6 w-6 rounded-md text-gray-400 hover:text-primary-600 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-primary-500">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                </svg>
+                            </button>
                         </div>
-                        <?php if ($workOrder['customer_phone']): ?>
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="text-base font-medium text-gray-900 select-text"><?= htmlspecialchars($workOrder['customer_phone']) ?></div>
-                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_phone']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
-                        </div>
-                        <?php endif; ?>
-                        <?php if ($workOrder['customer_email']): ?>
-                        <div class="flex items-center justify-between gap-3">
-                            <div class="text-sm text-gray-600 select-text break-all"><?= htmlspecialchars($workOrder['customer_email']) ?></div>
-                            <button type="button" onclick="copyToClipboard(<?= htmlspecialchars(json_encode($workOrder['customer_email']), ENT_QUOTES) ?>)" title="<?= htmlspecialchars(t('js.copy')) ?>" class="shrink-0 text-xs font-medium text-primary-600 hover:text-primary-500"><?= t('js.copy') ?></button>
-                        </div>
-                        <?php endif; ?>
+                        <?php endforeach; ?>
                     </div>
                 </div>
             </div>
@@ -1408,6 +1411,29 @@ function togglePasswordVisibility() {
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
         `;
     }
+}
+
+function copyCustomerDetail(button, text) {
+    copyToClipboard(text);
+    const icon = button.querySelector('svg');
+    if (!icon) {
+        return;
+    }
+    if (!button.dataset.originalIcon) {
+        button.dataset.originalIcon = icon.innerHTML;
+        button.dataset.originalLabel = button.getAttribute('aria-label') || '';
+    }
+    button.classList.remove('text-gray-400', 'hover:text-primary-600');
+    button.classList.add('text-green-600');
+    button.setAttribute('aria-label', <?= json_encode(t('js.copied')) ?>);
+    icon.innerHTML = '<path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />';
+    window.clearTimeout(button._copyTimer);
+    button._copyTimer = window.setTimeout(function () {
+        icon.innerHTML = button.dataset.originalIcon;
+        button.classList.remove('text-green-600');
+        button.classList.add('text-gray-400', 'hover:text-primary-600');
+        button.setAttribute('aria-label', button.dataset.originalLabel);
+    }, 1500);
 }
 
 function copyToClipboard(fieldId) {
