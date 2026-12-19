@@ -42,6 +42,11 @@ return [
     'customer_email.unavailable_help' => 'Este cliente no tiene un correo electrónico registrado.',
     'customer_email.enable' => 'Activar',
     'customer_email.disable' => 'Desactivar',
+    'customer_email.resend' => 'Reenviar el último correo',
+    'customer_email.resend_which' => 'Envía "{type}" a {email}.',
+    'customer_email.resent' => 'El correo "{type}" se envió de nuevo a {email}.',
+    'customer_email.resend_failed' => 'No se pudo enviar el correo "{type}" a {email}. Revisa la configuración SMTP.',
+    'customer_email.log_resent' => 'Correo al cliente reenviado a {email}: {type}',
     'customer_email.toggled_enabled' => 'Correos activados para esta orden de trabajo.',
     'customer_email.toggled_disabled' => 'Correos desactivados para esta orden de trabajo.',
     'customer_email.unchanged' => 'No hay cambios de correo que guardar.',
@@ -67,4 +72,5 @@ return [
     'customer_email.log_sent' => 'Correo enviado al cliente en {email}: {type}',
     'customer_email.log_failed' => 'No se pudo enviar el correo al cliente en {email}: {type}',
     'log.customer_email_preview' => 'Vista previa de correo a cliente enviada',
+    'log.customer_email_resent' => 'Correo al cliente reenviado',
 ];

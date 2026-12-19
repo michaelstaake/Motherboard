@@ -42,6 +42,11 @@ return [
     'customer_email.unavailable_help' => 'Този клиент няма записан имейл адрес.',
     'customer_email.enable' => 'Включи',
     'customer_email.disable' => 'Изключи',
+    'customer_email.resend' => 'Изпрати отново последния имейл',
+    'customer_email.resend_which' => 'Изпраща „{type}“ до {email}.',
+    'customer_email.resent' => 'Имейлът „{type}“ беше изпратен отново до {email}.',
+    'customer_email.resend_failed' => 'Имейлът „{type}“ не можа да бъде изпратен до {email}. Проверете настройките за SMTP.',
+    'customer_email.log_resent' => 'Имейлът към клиента е изпратен отново до {email}: {type}',
     'customer_email.toggled_enabled' => 'Имейлите за тази сервизна задача са включени.',
     'customer_email.toggled_disabled' => 'Имейлите за тази сервизна задача са изключени.',
     'customer_email.unchanged' => 'Няма промени по имейлите за запазване.',
@@ -67,4 +72,5 @@ return [
     'customer_email.log_sent' => 'Изпратен е имейл до клиента на {email}: {type}',
     'customer_email.log_failed' => 'Имейлът до клиента на {email} не можа да бъде изпратен: {type}',
     'log.customer_email_preview' => 'Изпратен е пробен имейл към клиент',
+    'log.customer_email_resent' => 'Имейлът към клиента е изпратен отново',
 ];

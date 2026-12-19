@@ -42,6 +42,11 @@ return [
     'customer_email.unavailable_help' => 'Tento zákazník nemá uloženou e-mailovou adresu.',
     'customer_email.enable' => 'Zapnout',
     'customer_email.disable' => 'Vypnout',
+    'customer_email.resend' => 'Znovu odeslat poslední e-mail',
+    'customer_email.resend_which' => 'Odešle „{type}“ na {email}.',
+    'customer_email.resent' => 'E-mail „{type}“ byl znovu odeslán na {email}.',
+    'customer_email.resend_failed' => 'E-mail „{type}“ se nepodařilo odeslat na {email}. Zkontrolujte nastavení SMTP.',
+    'customer_email.log_resent' => 'E-mail zákazníkovi znovu odeslán na {email}: {type}',
     'customer_email.toggled_enabled' => 'E-maily pro tuto zakázku byly zapnuty.',
     'customer_email.toggled_disabled' => 'E-maily pro tuto zakázku byly vypnuty.',
     'customer_email.unchanged' => 'Žádné změny e-mailů k uložení.',
@@ -67,4 +72,5 @@ return [
     'customer_email.log_sent' => 'Zákazníkovi odeslán e-mail na {email}: {type}',
     'customer_email.log_failed' => 'E-mail zákazníkovi na {email} se nepodařilo odeslat: {type}',
     'log.customer_email_preview' => 'Odeslán náhled e-mailu zákazníkovi',
+    'log.customer_email_resent' => 'E-mail zákazníkovi znovu odeslán',
 ];

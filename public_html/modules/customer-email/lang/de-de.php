@@ -42,6 +42,11 @@ return [
     'customer_email.unavailable_help' => 'Für diesen Kunden ist keine E-Mail-Adresse hinterlegt.',
     'customer_email.enable' => 'Aktivieren',
     'customer_email.disable' => 'Deaktivieren',
+    'customer_email.resend' => 'Letzte E-Mail erneut senden',
+    'customer_email.resend_which' => 'Sendet „{type}“ an {email}.',
+    'customer_email.resent' => 'Die E-Mail „{type}“ wurde erneut an {email} gesendet.',
+    'customer_email.resend_failed' => 'Die E-Mail „{type}“ konnte nicht an {email} gesendet werden. Prüfen Sie die SMTP-Einstellungen.',
+    'customer_email.log_resent' => 'Kunden-E-Mail erneut an {email} gesendet: {type}',
     'customer_email.toggled_enabled' => 'E-Mails für diesen Arbeitsauftrag aktiviert.',
     'customer_email.toggled_disabled' => 'E-Mails für diesen Arbeitsauftrag deaktiviert.',
     'customer_email.unchanged' => 'Keine E-Mail-Änderungen zu speichern.',
@@ -67,4 +72,5 @@ return [
     'customer_email.log_sent' => 'E-Mail an Kunden unter {email} gesendet: {type}',
     'customer_email.log_failed' => 'E-Mail an Kunden unter {email} konnte nicht gesendet werden: {type}',
     'log.customer_email_preview' => 'Vorschau der Kunden-E-Mail gesendet',
+    'log.customer_email_resent' => 'Kunden-E-Mail erneut gesendet',
 ];

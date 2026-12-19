@@ -42,6 +42,11 @@ return [
     'customer_email.unavailable_help' => 'Aucune adresse e-mail n\'est enregistrée pour ce client.',
     'customer_email.enable' => 'Activer',
     'customer_email.disable' => 'Désactiver',
+    'customer_email.resend' => 'Renvoyer le dernier e-mail',
+    'customer_email.resend_which' => 'Envoie « {type} » à {email}.',
+    'customer_email.resent' => 'L’e-mail « {type} » a été renvoyé à {email}.',
+    'customer_email.resend_failed' => 'L’e-mail « {type} » n’a pas pu être envoyé à {email}. Vérifiez les paramètres SMTP.',
+    'customer_email.log_resent' => 'E-mail client renvoyé à {email} : {type}',
     'customer_email.toggled_enabled' => 'E-mails activés pour cet ordre de travail.',
     'customer_email.toggled_disabled' => 'E-mails désactivés pour cet ordre de travail.',
     'customer_email.unchanged' => 'Aucune modification d\'e-mail à enregistrer.',
@@ -67,4 +72,5 @@ return [
     'customer_email.log_sent' => 'E-mail envoyé au client à {email} : {type}',
     'customer_email.log_failed' => 'Impossible d\'envoyer l\'e-mail au client à {email} : {type}',
     'log.customer_email_preview' => 'Aperçu d\'e-mail client envoyé',
+    'log.customer_email_resent' => 'E-mail client renvoyé',
 ];
