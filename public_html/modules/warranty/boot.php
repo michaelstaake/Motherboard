@@ -139,6 +139,16 @@ Hooks::addAction('work_order.view.after_customer_info', function (array $workOrd
 });
 
 // Warranty parts are not billed, so the work order and its printout can show 0.00.
+// Lets the work order screen show a staged product at 0.00 before it is saved,
+// matching the prices already on a warranty repair.
+Hooks::addFilter('inventory.work_order.zero_prices', function (bool $zero, int $workOrderId): bool {
+    if ($zero || !motherboard_warranty_zero_prices()) {
+        return $zero;
+    }
+    motherboard_warranty_load_models();
+    return (new WorkOrderWarranty())->isWarranty($workOrderId);
+});
+
 Hooks::addFilter('inventory.work_order.lines', function (array $lines, int $workOrderId): array {
     if (!$lines || !motherboard_warranty_zero_prices()) {
         return $lines;

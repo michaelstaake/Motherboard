@@ -5,6 +5,18 @@ $canEdit = $canEdit ?? false;
 $csrf_token = $csrf_token ?? '';
 $workOrderId = (int) ($workOrder['id'] ?? 0);
 $totals = motherboard_inventory_work_order_totals($assigned);
+$zeroPrices = (bool) Hooks::applyFilters('inventory.work_order.zero_prices', false, $workOrderId);
+$inventoryCatalog = [];
+foreach ($available as $product) {
+    $inventoryCatalog[(string) (int) $product['id']] = [
+        'name' => (string) $product['name'],
+        'item_number' => (string) $product['item_number'],
+        'price' => number_format((float) $product['price'], 2, '.', ''),
+        'price_label' => motherboard_inventory_format_money($product['price']),
+        'taxable' => !empty($product['taxable']),
+        'description' => trim((string) ($product['description'] ?? '')),
+    ];
+}
 ?>
 
 <div class="grid grid-cols-1 gap-6">
@@ -35,7 +47,7 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                         </thead>
                         <tbody id="inventoryLinesBody" class="divide-y divide-gray-100">
                             <?php foreach ($assigned as $line): ?>
-                                <tr>
+                                <tr data-inventory-line data-taxable="<?= !empty($line['taxable']) ? '1' : '0' ?>">
                                     <td class="px-2 py-3 relative group <?= !empty($line['description']) ? 'cursor-help' : '' ?>">
                                         <?php if ($canEdit): ?>
                                             <input type="text" class="hidden" form="workOrderContentsForm" id="line_name_<?= (int) $line['id'] ?>" name="line_name[<?= (int) $line['id'] ?>]" value="<?= htmlspecialchars($line['product_name']) ?>">
@@ -43,6 +55,7 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                                                     class="text-left text-sm font-medium text-primary-600 hover:text-primary-500 hover:underline"
                                                     title="<?= htmlspecialchars(t('inventory.wo_edit_name')) ?>"
                                                     data-line-id="<?= (int) $line['id'] ?>"
+                                                    data-inventory-name
                                                     data-name="<?= htmlspecialchars($line['product_name']) ?>"
                                                     onclick="openEditInventoryNameModal(this)"><?= htmlspecialchars($line['product_name']) ?></button>
                                         <?php else: ?>
@@ -57,14 +70,14 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                                     </td>
                                     <td class="px-2 py-3 text-sm text-gray-900">
                                         <?php if ($canEdit): ?>
-                                            <input type="number" form="workOrderContentsForm" name="line_quantity[<?= (int) $line['id'] ?>]" min="1" step="1" value="<?= (int) $line['quantity'] ?>" class="w-20 px-2 py-1 border-2 border-gray-300 rounded-md text-sm">
+                                            <input type="number" form="workOrderContentsForm" name="line_quantity[<?= (int) $line['id'] ?>]" min="1" step="1" value="<?= (int) $line['quantity'] ?>" data-inventory-qty class="w-20 px-2 py-1 border-2 border-gray-300 rounded-md text-sm">
                                         <?php else: ?>
                                             <?= (int) $line['quantity'] ?>
                                         <?php endif; ?>
                                     </td>
                                     <td class="px-2 py-3 text-sm text-gray-900">
                                         <?php if ($canEdit): ?>
-                                            <input type="number" class="hidden" form="workOrderContentsForm" id="line_price_<?= (int) $line['id'] ?>" name="line_price[<?= (int) $line['id'] ?>]" step="0.01" value="<?= htmlspecialchars(number_format((float) $line['stored_unit_price'], 2, '.', '')) ?>">
+                                            <input type="number" class="hidden" form="workOrderContentsForm" id="line_price_<?= (int) $line['id'] ?>" name="line_price[<?= (int) $line['id'] ?>]" step="0.01" value="<?= htmlspecialchars(number_format((float) $line['stored_unit_price'], 2, '.', '')) ?>" data-inventory-price>
                                             <button type="button"
                                                     id="line_price_label_<?= (int) $line['id'] ?>"
                                                     class="text-primary-600 hover:text-primary-500 hover:underline"
@@ -73,7 +86,7 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                                                     data-name="<?= htmlspecialchars($line['product_name']) ?>"
                                                     data-price="<?= htmlspecialchars(number_format((float) $line['stored_unit_price'], 2, '.', '')) ?>"
                                                     data-product-price="<?= empty($line['is_custom']) && $line['product_price'] !== null ? htmlspecialchars(motherboard_inventory_format_money($line['product_price'])) : '' ?>"
-                                                    onclick="openEditInventoryPriceModal(this)"><?= htmlspecialchars(motherboard_inventory_format_money($line['unit_price'])) ?></button>
+                                                    onclick="openEditInventoryPriceModal(this)"><?= htmlspecialchars(motherboard_inventory_format_money($zeroPrices ? 0 : $line['unit_price'])) ?></button>
                                         <?php else: ?>
                                             <?= htmlspecialchars(motherboard_inventory_format_money($line['unit_price'])) ?>
                                         <?php endif; ?>
@@ -81,7 +94,7 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                                             <span class="ml-1 text-xs font-medium text-gray-500" title="<?= htmlspecialchars(t('inventory.taxable')) ?>"><?= t('inventory.taxable_mark') ?></span>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="px-2 py-3 text-sm text-gray-900"><?= htmlspecialchars(motherboard_inventory_format_money($line['line_total'])) ?></td>
+                                    <td class="px-2 py-3 text-sm text-gray-900" data-inventory-line-total><?= htmlspecialchars(motherboard_inventory_format_money($line['line_total'])) ?></td>
                                     <?php if ($canEdit): ?>
                                         <td class="px-2 py-3 text-right">
                                             <button type="button"
@@ -96,17 +109,17 @@ $totals = motherboard_inventory_work_order_totals($assigned);
                         </tbody>
                     </table>
                 </div>
-                <div class="mt-4 text-sm text-gray-700 space-y-1 text-right">
+                <div class="mt-4 text-sm text-gray-700 space-y-1 text-right" id="inventoryTotals">
                     <?php $hideSubtotals = motherboard_inventory_hide_subtotals(); ?>
                     <?php if (!$hideSubtotals): ?>
-                        <div><?= t('inventory.taxable_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['taxable'])) ?></div>
-                        <div><?= t('inventory.nontaxable_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['nontaxable'])) ?></div>
+                        <div id="inventoryTaxableTotal" data-label="<?= htmlspecialchars(t('inventory.taxable_total')) ?>"><?= t('inventory.taxable_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['taxable'])) ?></div>
+                        <div id="inventoryNontaxableTotal" data-label="<?= htmlspecialchars(t('inventory.nontaxable_total')) ?>"><?= t('inventory.nontaxable_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['nontaxable'])) ?></div>
                     <?php endif; ?>
-                    <?php // Tax charged has to stay visible even when the subtotals are hidden. ?>
-                    <?php if (!$hideSubtotals || (float) $totals['tax'] != 0.0): ?>
-                        <div><?= t('inventory.tax_amount', ['rate' => motherboard_inventory_format_tax_rate($totals['tax_rate'])]) ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['tax'])) ?></div>
+                    <?php // Tax charged has to stay visible even when the subtotals are hidden. Editors keep the row so a staged taxable item can show tax before save. ?>
+                    <?php if ($canEdit || !$hideSubtotals || (float) $totals['tax'] != 0.0): ?>
+                        <div id="inventoryTaxAmount" data-label="<?= htmlspecialchars(t('inventory.tax_amount', ['rate' => motherboard_inventory_format_tax_rate($totals['tax_rate'])])) ?>" class="<?= ($hideSubtotals && (float) $totals['tax'] == 0.0) ? 'hidden' : '' ?>"><?= t('inventory.tax_amount', ['rate' => motherboard_inventory_format_tax_rate($totals['tax_rate'])]) ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['tax'])) ?></div>
                     <?php endif; ?>
-                    <div class="font-medium text-gray-900"><?= t('inventory.grand_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['grand_total'])) ?></div>
+                    <div class="font-medium text-gray-900" id="inventoryGrandTotal" data-label="<?= htmlspecialchars(t('inventory.grand_total')) ?>"><?= t('inventory.grand_total') ?>: <?= htmlspecialchars(motherboard_inventory_format_money($totals['grand_total'])) ?></div>
                 </div>
             </div>
         </div>
@@ -338,18 +351,31 @@ function closeEditInventoryPriceModal() {
 
 let inventoryPriceLineId = null;
 let inventoryNameLineId = null;
+let inventoryStagedCount = 0;
 const inventoryCurrency = <?= json_encode(motherboard_inventory_currency()) ?>;
 const inventoryCustomItem = <?= json_encode(motherboard_inventory_custom_item_number()) ?>;
+const inventoryCatalog = <?= json_encode($inventoryCatalog, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;
+const inventoryZeroPrices = <?= $zeroPrices ? 'true' : 'false' ?>;
+const inventoryTaxRate = <?= json_encode(motherboard_inventory_tax_rate()) ?>;
+const inventoryHideSubtotals = <?= motherboard_inventory_hide_subtotals() ? 'true' : 'false' ?>;
+const inventoryTaxableMark = <?= json_encode(t('inventory.taxable_mark')) ?>;
+const inventoryTaxableLabel = <?= json_encode(t('inventory.taxable')) ?>;
+const inventoryEditNameLabel = <?= json_encode(t('inventory.wo_edit_name')) ?>;
+const inventoryEditPriceLabel = <?= json_encode(t('inventory.wo_edit_price')) ?>;
+const inventoryPendingLabel = <?= json_encode(t('inventory.wo_pending')) ?>;
+const inventoryDeleteLabel = <?= json_encode(t('common.delete')) ?>;
 
 function formatInventoryMoney(amount) {
     const value = Math.round((Number(amount) || 0) * 100) / 100;
     const sign = value < 0 ? '-' : '';
-    const abs = Math.abs(value).toFixed(2);
+    const parts = Math.abs(value).toFixed(2).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    const formatted = parts.join('.');
     if (!inventoryCurrency) {
-        return sign + abs;
+        return sign + formatted;
     }
     const separator = /[\p{L}\p{N}]$/u.test(inventoryCurrency) ? ' ' : '';
-    return sign + inventoryCurrency + separator + abs;
+    return sign + inventoryCurrency + separator + formatted;
 }
 
 function applyInventoryPriceEdit(event) {
@@ -362,9 +388,11 @@ function applyInventoryPriceEdit(event) {
         target.value = formatted;
     }
     if (label) {
-        label.textContent = formatInventoryMoney(formatted);
+        label.textContent = formatInventoryMoney(inventoryZeroPrices ? 0 : formatted);
+        label.dataset.price = formatted;
     }
     closeEditInventoryPriceModal();
+    refreshInventoryTotals();
     return false;
 }
 
@@ -391,7 +419,7 @@ function applyInventoryNameEdit(event) {
         return false;
     }
     const target = document.getElementById('line_name_' + inventoryNameLineId);
-    const label = document.querySelector('[data-line-id="' + inventoryNameLineId + '"]');
+    const label = document.querySelector('[data-inventory-name][data-line-id="' + inventoryNameLineId + '"]');
     if (target) {
         target.value = name;
     }
@@ -402,6 +430,11 @@ function applyInventoryNameEdit(event) {
     const priceButton = document.getElementById('line_price_label_' + inventoryNameLineId);
     if (priceButton) {
         priceButton.dataset.name = name;
+    }
+    const row = label ? label.closest('tr') : null;
+    const remove = row ? row.querySelector('[data-inventory-remove]') : null;
+    if (remove) {
+        remove.dataset.name = name;
     }
     closeEditInventoryNameModal();
     return false;
@@ -417,6 +450,55 @@ function inventoryField(name, value) {
     return input;
 }
 
+function inventoryMoneyRound(amount) {
+    return Math.round((Number(amount) || 0) * 100) / 100;
+}
+
+function setInventoryTotal(id, amount) {
+    const node = document.getElementById(id);
+    if (!node) {
+        return;
+    }
+    node.textContent = (node.dataset.label || '') + ': ' + formatInventoryMoney(amount);
+}
+
+function refreshInventoryTotals() {
+    const body = document.getElementById('inventoryLinesBody');
+    if (!body) {
+        return;
+    }
+    let taxable = 0;
+    let nontaxable = 0;
+    body.querySelectorAll('[data-inventory-line]').forEach(function (row) {
+        const qtyField = row.querySelector('[data-inventory-qty]');
+        const priceField = row.querySelector('[data-inventory-price]');
+        const quantity = Math.max(0, parseInt(qtyField ? qtyField.value : '0', 10) || 0);
+        const stored = Number(priceField ? priceField.value : 0) || 0;
+        const unit = inventoryZeroPrices ? 0 : stored;
+        const lineTotal = inventoryMoneyRound(unit * quantity);
+        const totalCell = row.querySelector('[data-inventory-line-total]');
+        if (totalCell) {
+            totalCell.textContent = formatInventoryMoney(lineTotal);
+        }
+        if (row.dataset.taxable === '1') {
+            taxable += lineTotal;
+        } else {
+            nontaxable += lineTotal;
+        }
+    });
+    taxable = inventoryMoneyRound(taxable);
+    nontaxable = inventoryMoneyRound(nontaxable);
+    const tax = inventoryMoneyRound(taxable * (Number(inventoryTaxRate) || 0) / 100);
+    setInventoryTotal('inventoryTaxableTotal', taxable);
+    setInventoryTotal('inventoryNontaxableTotal', nontaxable);
+    setInventoryTotal('inventoryTaxAmount', tax);
+    setInventoryTotal('inventoryGrandTotal', taxable + nontaxable + tax);
+    const taxRow = document.getElementById('inventoryTaxAmount');
+    if (taxRow && inventoryHideSubtotals) {
+        taxRow.classList.toggle('hidden', tax === 0);
+    }
+}
+
 function stageInventoryProduct(event) {
     event.preventDefault();
     const select = document.getElementById('inventory_product_id');
@@ -426,56 +508,118 @@ function stageInventoryProduct(event) {
         return false;
     }
     const isCustom = select.value === inventoryCustomItem;
-    const option = select.options[select.selectedIndex];
-    let name = isCustom ? document.getElementById('inventory_custom_name').value.trim() : option.textContent.trim();
-    let price = isCustom ? document.getElementById('inventory_custom_price').value : '';
-    let description = isCustom ? document.getElementById('inventory_custom_description').value.trim() : '';
-    let taxable = isCustom && document.getElementById('inventory_custom_taxable').checked ? '1' : '0';
+    const catalog = isCustom ? null : inventoryCatalog[String(select.value)];
+    let name = isCustom ? document.getElementById('inventory_custom_name').value.trim() : (catalog ? catalog.name : '');
+    let price = isCustom ? document.getElementById('inventory_custom_price').value : (catalog ? catalog.price : '0.00');
+    let description = isCustom ? document.getElementById('inventory_custom_description').value.trim() : (catalog ? catalog.description : '');
+    let taxable = isCustom ? (document.getElementById('inventory_custom_taxable').checked ? '1' : '0') : (catalog && catalog.taxable ? '1' : '0');
+    let itemNumber = isCustom ? inventoryCustomItem : (catalog ? catalog.item_number : '');
+    let productPriceLabel = !isCustom && catalog ? catalog.price_label : '';
+    if (!isCustom && !catalog) {
+        return false;
+    }
     if (isCustom && name === '') {
         document.getElementById('inventory_custom_name').focus();
         return false;
     }
-    if (!isCustom) {
-        const parts = option.textContent.split('—').map(function (part) { return part.trim(); });
-        name = parts[1] || parts[0] || name;
-        price = '';
-        description = '';
-        taxable = '0';
-    }
+    price = (Number(price) || 0).toFixed(2);
 
+    const lineId = 'staged-' + (++inventoryStagedCount);
     const row = document.createElement('tr');
+    row.setAttribute('data-inventory-line', '');
+    row.dataset.taxable = taxable;
+
     const nameCell = document.createElement('td');
-    nameCell.className = 'px-2 py-3';
-    const nameText = document.createElement('div');
-    nameText.className = 'text-sm font-medium text-gray-900';
-    nameText.textContent = name;
+    nameCell.className = 'px-2 py-3 relative group' + (description ? ' cursor-help' : '');
+    const nameField = inventoryField('new_line_name[]', name);
+    nameField.id = 'line_name_' + lineId;
+    const nameButton = document.createElement('button');
+    nameButton.type = 'button';
+    nameButton.className = 'text-left text-sm font-medium text-primary-600 hover:text-primary-500 hover:underline';
+    nameButton.title = inventoryEditNameLabel;
+    nameButton.dataset.lineId = lineId;
+    nameButton.dataset.inventoryName = '';
+    nameButton.dataset.name = name;
+    nameButton.textContent = name;
+    nameButton.addEventListener('click', function () {
+        openEditInventoryNameModal(nameButton);
+    });
     const pending = document.createElement('div');
     pending.className = 'text-xs text-primary-700';
-    pending.textContent = <?= json_encode(t('inventory.wo_pending')) ?>;
+    pending.textContent = inventoryPendingLabel;
     nameCell.appendChild(inventoryField('new_line_product_id[]', select.value));
-    nameCell.appendChild(inventoryField('new_line_name[]', name));
-    nameCell.appendChild(inventoryField('new_line_price[]', price));
+    nameCell.appendChild(nameField);
+    const priceField = inventoryField('new_line_price[]', price);
+    priceField.id = 'line_price_' + lineId;
+    priceField.setAttribute('data-inventory-price', '');
+    nameCell.appendChild(priceField);
     nameCell.appendChild(inventoryField('new_line_description[]', description));
     nameCell.appendChild(inventoryField('new_line_taxable[]', taxable));
-    nameCell.appendChild(inventoryField('new_line_quantity[]', String(quantity)));
-    nameCell.appendChild(nameText);
+    nameCell.appendChild(nameButton);
+    if (itemNumber) {
+        const sku = document.createElement('div');
+        sku.className = 'text-sm text-gray-500';
+        sku.textContent = itemNumber;
+        nameCell.appendChild(sku);
+    }
     nameCell.appendChild(pending);
+    if (description) {
+        const tip = document.createElement('div');
+        tip.setAttribute('role', 'tooltip');
+        tip.className = 'invisible opacity-0 group-hover:visible group-hover:opacity-100 transition-opacity absolute z-30 left-2 top-full mt-1 w-max max-w-xs rounded-md bg-gray-900 px-3 py-2 text-left text-xs font-normal text-white shadow-lg pointer-events-none';
+        tip.textContent = description;
+        nameCell.appendChild(tip);
+    }
 
     const qtyCell = document.createElement('td');
     qtyCell.className = 'px-2 py-3 text-sm text-gray-900';
-    qtyCell.textContent = String(quantity);
+    const qtyInput = document.createElement('input');
+    qtyInput.type = 'number';
+    qtyInput.name = 'new_line_quantity[]';
+    qtyInput.min = '1';
+    qtyInput.step = '1';
+    qtyInput.value = String(quantity);
+    qtyInput.setAttribute('form', 'workOrderContentsForm');
+    qtyInput.setAttribute('data-inventory-qty', '');
+    qtyInput.className = 'w-20 px-2 py-1 border-2 border-gray-300 rounded-md text-sm';
+    qtyCell.appendChild(qtyInput);
+
     const priceCell = document.createElement('td');
     priceCell.className = 'px-2 py-3 text-sm text-gray-900';
-    priceCell.textContent = isCustom ? formatInventoryMoney(price) : '';
+    const priceButton = document.createElement('button');
+    priceButton.type = 'button';
+    priceButton.id = 'line_price_label_' + lineId;
+    priceButton.className = 'text-primary-600 hover:text-primary-500 hover:underline';
+    priceButton.title = inventoryEditPriceLabel;
+    priceButton.dataset.lineId = lineId;
+    priceButton.dataset.name = name;
+    priceButton.dataset.price = price;
+    priceButton.dataset.productPrice = productPriceLabel;
+    priceButton.textContent = formatInventoryMoney(inventoryZeroPrices ? 0 : price);
+    priceButton.addEventListener('click', function () {
+        openEditInventoryPriceModal(priceButton);
+    });
+    priceCell.appendChild(priceButton);
+    if (taxable === '1') {
+        const mark = document.createElement('span');
+        mark.className = 'ml-1 text-xs font-medium text-gray-500';
+        mark.title = inventoryTaxableLabel;
+        mark.textContent = inventoryTaxableMark;
+        priceCell.appendChild(mark);
+    }
+
     const totalCell = document.createElement('td');
     totalCell.className = 'px-2 py-3 text-sm text-gray-900';
-    totalCell.textContent = isCustom ? formatInventoryMoney((Number(price) || 0) * quantity) : '';
+    totalCell.setAttribute('data-inventory-line-total', '');
+
     const removeCell = document.createElement('td');
     removeCell.className = 'px-2 py-3 text-right';
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'text-sm text-red-600 hover:text-red-500';
-    remove.textContent = <?= json_encode(t('common.delete')) ?>;
+    remove.textContent = inventoryDeleteLabel;
+    remove.dataset.inventoryRemove = '';
+    remove.dataset.name = name;
     remove.addEventListener('click', function () {
         row.remove();
         const body = document.getElementById('inventoryLinesBody');
@@ -483,6 +627,7 @@ function stageInventoryProduct(event) {
             document.getElementById('inventoryLinesWrap')?.classList.add('hidden');
             document.getElementById('inventoryEmpty')?.classList.remove('hidden');
         }
+        refreshInventoryTotals();
     });
     removeCell.appendChild(remove);
 
@@ -494,6 +639,7 @@ function stageInventoryProduct(event) {
     document.getElementById('inventoryLinesBody').appendChild(row);
     document.getElementById('inventoryEmpty')?.classList.add('hidden');
     document.getElementById('inventoryLinesWrap')?.classList.remove('hidden');
+    refreshInventoryTotals();
 
     select.value = '';
     quantityField.value = '1';
@@ -635,6 +781,11 @@ function closeAddInventoryProductModal() {
     document.getElementById('addInventoryProductModal').classList.add('hidden');
     clearInventoryProductSearch();
 }
+document.getElementById('inventoryLinesBody')?.addEventListener('input', function (event) {
+    if (event.target && event.target.matches('[data-inventory-qty]')) {
+        refreshInventoryTotals();
+    }
+});
 toggleInventoryCustomFields();
 </script>
 <?php endif; ?>
