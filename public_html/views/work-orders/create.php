@@ -34,9 +34,13 @@ ob_start();
         <div class="px-6 py-4">
             <?php if ($step === 1): ?>
                 <!-- Step 1: Customer -->
+                <?php
+                    $newCustomer = $newCustomer ?? [];
+                    $hasSelectedCustomer = !empty($customer['id']);
+                ?>
                 <h2 class="text-xl font-semibold text-gray-900 mb-4"><?= t('wo.step1') ?></h2>
                 
-                <form method="POST">
+                <form method="POST" autocomplete="on">
                     <input type="hidden" name="csrf_token" value="<?= $csrf_token ?>">
                     
                     <!-- Customer Search -->
@@ -45,21 +49,31 @@ ob_start();
                         <div class="relative">
                             <input type="text" 
                                    id="customer_search" 
+                                   autocomplete="off"
                                    class="w-full px-4 py-3 border-2 border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 bg-white"
                                    placeholder="<?= htmlspecialchars(t('wo.search_customer_ph')) ?>">
                             <div id="customer_results" class="absolute z-10 w-full bg-white border border-gray-300 rounded-md mt-1 hidden max-h-60 overflow-auto"></div>
                         </div>
-                        <input type="hidden" name="customer_id" id="selected_customer_id">
+                        <input type="hidden" name="customer_id" id="selected_customer_id" value="<?= $hasSelectedCustomer ? (int) $customer['id'] : '' ?>">
                     </div>
 
                     <!-- Selected Customer Display -->
-                    <div id="selected_customer_display" class="mb-6 hidden">
+                    <div id="selected_customer_display" class="mb-6 <?= $hasSelectedCustomer ? '' : 'hidden' ?>">
                         <div class="bg-green-50 border border-green-200 rounded-md p-4">
                             <div class="flex items-center justify-between">
                                 <div>
                                     <h3 class="text-lg font-medium text-green-900"><?= t('wo.selected_customer') ?></h3>
                                     <div id="selected_customer_info" class="mt-2 text-sm text-green-700">
-                                        <!-- Customer info will be populated here -->
+                                        <?php if ($hasSelectedCustomer): ?>
+                                            <div class="font-medium"><?= htmlspecialchars($customer['name']) ?></div>
+                                            <?php if (!empty($customer['company'])): ?>
+                                                <div><?= htmlspecialchars($customer['company']) ?></div>
+                                            <?php endif; ?>
+                                            <div><?= htmlspecialchars($customer['phone'] ?? '') ?></div>
+                                            <?php if (!empty($customer['email'])): ?>
+                                                <div><?= htmlspecialchars($customer['email']) ?></div>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
                                     </div>
                                 </div>
                                 <button type="button" id="clear_customer_selection" class="ml-4 px-3 py-1 text-sm bg-white border border-green-300 rounded-md text-green-700 hover:bg-green-50">
@@ -69,7 +83,7 @@ ob_start();
                         </div>
                     </div>
 
-                    <div id="customer_selection_section">
+                    <div id="customer_selection_section" class="<?= $hasSelectedCustomer ? 'hidden' : '' ?>">
                         <div class="text-center text-gray-500 mb-6"><?= t('common.or') ?></div>
 
                         <!-- New Customer Form -->
@@ -84,6 +98,8 @@ ob_start();
                                 <input type="text" 
                                        name="customer_name" 
                                        id="customer_name"
+                                       autocomplete="name"
+                                       value="<?= htmlspecialchars($newCustomer['name'] ?? '') ?>"
                                        class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 bg-white">
                             </div>
                             
@@ -94,6 +110,8 @@ ob_start();
                                 <input type="tel" 
                                        name="customer_phone" 
                                        id="customer_phone"
+                                       autocomplete="tel"
+                                       value="<?= htmlspecialchars($newCustomer['phone'] ?? '') ?>"
                                        class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 bg-white">
                             </div>
                             
@@ -104,6 +122,8 @@ ob_start();
                                 <input type="text" 
                                        name="customer_company" 
                                        id="customer_company"
+                                       autocomplete="organization"
+                                       value="<?= htmlspecialchars($newCustomer['company'] ?? '') ?>"
                                        class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 bg-white">
                             </div>
                             
@@ -114,6 +134,8 @@ ob_start();
                                 <input type="email" 
                                        name="customer_email" 
                                        id="customer_email"
+                                       autocomplete="email"
+                                       value="<?= htmlspecialchars($newCustomer['email'] ?? '') ?>"
                                        class="mt-1 block w-full px-4 py-3 border-2 border-gray-300 rounded-md focus:outline-none focus:ring-primary-500 focus:border-primary-500 bg-white">
                             </div>
                         </div>
@@ -273,6 +295,8 @@ ob_start();
                             </div>
                         </div>
                         <?php endif; ?>
+
+                        <?php $mailSource = $workOrderData; $mailEditable = true; include __DIR__ . '/_mail_delivery.php'; ?>
                     </div>
 
                     <div class="flex justify-between mt-6">
@@ -559,6 +583,8 @@ ob_start();
                             </div>
                         </div>
                         
+                        <?php $mailSource = $workOrderData; $mailEditable = false; include __DIR__ . '/_mail_delivery.php'; ?>
+
                         <div class="mt-4">
                             <h4 class="font-medium text-gray-700"><?= t('wo.problem') ?></h4>
                             <p class="text-gray-900 mt-1"><?= nl2br(htmlspecialchars($workOrderData['description'])) ?></p>
@@ -826,6 +852,11 @@ function enableNewCustomerValidation() {
         phoneField.removeAttribute('data-no-auto-format');
     }
     // Note: We don't re-add 'required' attributes since the original form doesn't have them
+}
+
+// A customer chosen before leaving this step is already filled in by the server.
+if (document.getElementById('selected_customer_id')?.value) {
+    disableNewCustomerValidation();
 }
 
 // Add event listener for clear customer selection button

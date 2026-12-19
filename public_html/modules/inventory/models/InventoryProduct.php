@@ -162,6 +162,14 @@ class InventoryProduct extends Model {
         return $row;
     }
 
+    public function isItemNumberTaken(string $itemNumber, ?int $ignoreId = null): bool {
+        $itemNumber = motherboard_inventory_slugify_item_number($itemNumber);
+        if ($itemNumber === '') {
+            return false;
+        }
+        return $this->itemNumberTaken($itemNumber, $ignoreId);
+    }
+
     public function isCustomProduct(array $product): bool {
         return motherboard_inventory_is_custom_item($product['item_number'] ?? null);
     }
@@ -279,6 +287,9 @@ class InventoryProduct extends Model {
 
         $rawItemNumber = trim((string) ($data['item_number'] ?? ''));
         if ($rawItemNumber === '') {
+            if (empty($data['generate_item_number'])) {
+                throw new Exception(t('inventory.item_number_enter_or_generate'));
+            }
             $rawItemNumber = $this->generateItemNumber($name, $ignoreId);
         }
         $itemNumber = motherboard_inventory_slugify_item_number($rawItemNumber);

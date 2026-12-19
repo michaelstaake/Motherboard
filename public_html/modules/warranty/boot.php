@@ -28,6 +28,8 @@ Hooks::addAction('schema.migrate', function (Database $database): void {
 });
 
 Hooks::addAction('router.register', function (Router $router) use ($warrantyController): void {
+    $router->addRoute('/work-orders/create/warranty-references', 'WarrantyController', 'searchCreate', $warrantyController);
+    $router->addRoute('/work-orders/view/{id}/warranty-references', 'WarrantyController', 'searchForWorkOrder', $warrantyController);
     $router->addRoute('/work-orders/view/{id}/warranty', 'WarrantyController', 'save', $warrantyController);
 });
 
@@ -36,9 +38,16 @@ Hooks::addAction('work_order.create.step3.after_description', function (array $w
     $pending = motherboard_warranty_pending();
     $customerId = (int) ($workOrderData['customer_id'] ?? 0);
     $model = new WorkOrderWarranty();
-    $previousWorkOrders = $model->referenceOptions($customerId);
     $isWarranty = $pending['is_warranty'];
     $referenceId = $pending['reference_work_order_id'];
+    $selectedReference = $referenceId ? $model->findReference($customerId, (int) $referenceId) : null;
+    $warrantyPicker = [
+        'id' => 'warrantyCreatePicker',
+        'search_url' => BASE_URL . '/work-orders/create/warranty-references',
+        'selected_id' => $selectedReference ? (int) $selectedReference['id'] : null,
+        'selected_label' => $selectedReference ? motherboard_warranty_option_label($selectedReference) : '',
+        'has_history' => $customerId > 0 && $model->hasOtherWorkOrders($customerId),
+    ];
     include $warrantyPath . '/views/create-step3.php';
 });
 
@@ -114,13 +123,32 @@ Hooks::addAction('work_order.view.after_customer_info', function (array $workOrd
     }
     $model = new WorkOrderWarranty();
     $warranty = $model->getForWorkOrder((int) $workOrder['id']);
-    $previousWorkOrders = $model->referenceOptions((int) ($workOrder['customer_id'] ?? 0), (int) $workOrder['id']);
+    $customerId = (int) ($workOrder['customer_id'] ?? 0);
+    $referenceId = $warranty['reference_work_order_id'] ?? null;
+    $selectedReference = $referenceId ? $model->findReference($customerId, (int) $referenceId) : null;
+    $warrantyPicker = [
+        'id' => 'warrantyViewPicker',
+        'search_url' => BASE_URL . '/work-orders/view/' . (int) $workOrder['id'] . '/warranty-references',
+        'selected_id' => $selectedReference ? (int) $selectedReference['id'] : null,
+        'selected_label' => $selectedReference ? motherboard_warranty_option_label($selectedReference) : '',
+        'has_history' => $customerId > 0 && $model->hasOtherWorkOrders($customerId, (int) $workOrder['id']),
+    ];
     $canEdit = !empty($context['canEdit']);
     $csrf_token = $context['csrf_token'] ?? '';
     include $warrantyPath . '/views/work-order-section.php';
 });
 
 // Warranty parts are not billed, so the work order and its printout can show 0.00.
+// Lets the work order screen show a staged product at 0.00 before it is saved,
+// matching the prices already on a warranty repair.
+Hooks::addFilter('inventory.work_order.zero_prices', function (bool $zero, int $workOrderId): bool {
+    if ($zero || !motherboard_warranty_zero_prices()) {
+        return $zero;
+    }
+    motherboard_warranty_load_models();
+    return (new WorkOrderWarranty())->isWarranty($workOrderId);
+});
+
 Hooks::addFilter('inventory.work_order.lines', function (array $lines, int $workOrderId): array {
     if (!$lines || !motherboard_warranty_zero_prices()) {
         return $lines;

@@ -48,6 +48,7 @@ ob_start();
                         <thead class="bg-gray-50">
                             <tr>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= t('customers.name') ?></th>
+                                <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= t('customers.company') ?></th>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= t('common.contact') ?></th>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= t('customers.orders') ?></th>
                                 <th scope="col" class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"><?= t('common.created') ?></th>
@@ -56,7 +57,7 @@ ob_start();
                         <tbody class="bg-white divide-y divide-gray-200">
                             <?php if (empty($customers)): ?>
                             <tr>
-                                <td colspan="4" class="px-6 py-4 text-center text-sm text-gray-500">
+                                <td colspan="5" class="px-6 py-4 text-center text-sm text-gray-500">
                                     <?= $search ? t('customers.none_search') : t('customers.none_yet') ?>
                                 </td>
                             </tr>
@@ -65,12 +66,10 @@ ob_start();
                             <?php // Clicking anywhere on a customer row opens their profile, except on the contact details, which copy them. ?>
                             <tr class="hover:bg-gray-50 cursor-pointer focus:outline-none focus:bg-gray-50" tabindex="0" role="link" data-href="<?= BASE_URL ?>/customers/view/<?= $customer['id'] ?>">
                                 <td class="px-6 py-4 whitespace-nowrap">
-                                    <div>
-                                        <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($customer['name']) ?></div>
-                                        <?php if ($customer['company']): ?>
-                                        <div class="text-sm text-gray-500"><?= htmlspecialchars($customer['company']) ?></div>
-                                        <?php endif; ?>
-                                    </div>
+                                    <div class="text-sm font-medium text-gray-900"><?= htmlspecialchars($customer['name']) ?></div>
+                                </td>
+                                <td class="px-6 py-4 whitespace-nowrap">
+                                    <div class="text-sm text-gray-900"><?= htmlspecialchars($customer['company'] ?? '') ?></div>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap">
                                     <div class="text-sm text-gray-900">

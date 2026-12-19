@@ -60,6 +60,34 @@ class CustomerEmailController extends Controller {
         $this->redirectWithFlash('/work-orders/view/' . $id, $text, $type);
     }
 
+    public function resend($id) {
+        $this->requireAuth();
+        if ($_SESSION['user_group'] === 'Limited') {
+            $this->redirect('/403');
+        }
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            $this->redirect('/404');
+        }
+        $workOrder = (new WorkOrder())->getWorkOrderById($id);
+        if (!$workOrder) {
+            $this->redirect('/404');
+        }
+        try {
+            $this->validateCSRF();
+            $result = motherboard_customer_email_resend((int) $workOrder['id']);
+            if (!empty($result['ok'])) {
+                $this->logger->log('customer_email_resent', $result['message'], $_SESSION['user_id']);
+            }
+            $this->redirectWithFlash(
+                '/work-orders/view/' . (int) $workOrder['id'],
+                (string) ($result['message'] ?? ''),
+                !empty($result['ok']) ? 'message' : 'error'
+            );
+        } catch (Exception $e) {
+            $this->redirectWithFlash('/work-orders/view/' . (int) $workOrder['id'], $e->getMessage(), 'error');
+        }
+    }
+
     /**
      * Sends the chosen email to the signed-in admin with placeholder work order details, so
      * the template can be checked without touching a real customer.
@@ -84,10 +112,14 @@ class CustomerEmailController extends Controller {
                 throw new Exception(t('customer_email.preview_no_address'));
             }
 
+            $samplePrice = function_exists('motherboard_inventory_format_money')
+                ? motherboard_inventory_format_money(125)
+                : '125.00';
             $sent = motherboard_customer_email_send($event, $to, [
                 'number' => '0',
                 'name' => 'Test',
                 'status' => $this->previewStatus($event),
+                'price' => $samplePrice,
             ]);
             if (!$sent) {
                 throw new Exception(t('customer_email.preview_failed', ['email' => $to]));

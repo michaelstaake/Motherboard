@@ -17,6 +17,23 @@ class CustomerEmailEvent extends Model {
         return $stmt->rowCount() > 0;
     }
 
+    /**
+     * The most recently recorded email for this work order, whether or not it was delivered.
+     * A failed send still counts: resend should retry that message after the address is fixed.
+     */
+    public function latest(int $workOrderId): ?array {
+        $stmt = $this->db->prepare('
+            SELECT event, sent, created_at
+            FROM customer_email_events
+            WHERE work_order_id = ?
+            ORDER BY created_at DESC, event DESC
+            LIMIT 1
+        ');
+        $stmt->execute([$workOrderId]);
+        $row = $stmt->fetch();
+        return $row ?: null;
+    }
+
     public function markSent(int $workOrderId, string $event): void {
         $stmt = $this->db->prepare("UPDATE customer_email_events SET sent = 1 WHERE work_order_id = ? AND event = ?");
         $stmt->execute([$workOrderId, $event]);

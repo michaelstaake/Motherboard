@@ -117,13 +117,23 @@ class WorkOrderController extends Controller {
                     $customerId = $_POST['customer_id'] ?? null;
                     
                     if (!$customerId) {
+                        // A field left out of the post (browser autofill, a partial resubmit)
+                        // keeps what was already stored, so editing the email or phone on the
+                        // way back from a later step does not wipe the other columns.
+                        $existingCustomer = $_SESSION['new_customer_data'] ?? [];
+                        $customerField = function (string $postKey, string $sessionKey) use ($existingCustomer): string {
+                            if (array_key_exists($postKey, $_POST)) {
+                                return $this->sanitizeInput($_POST[$postKey]);
+                            }
+                            return (string) ($existingCustomer[$sessionKey] ?? '');
+                        };
                         $customerData = [
-                            'name' => $this->sanitizeInput($_POST['customer_name']),
-                            'company' => $this->sanitizeInput($_POST['customer_company']),
-                            'email' => $this->sanitizeInput($_POST['customer_email']),
-                            'phone' => $this->sanitizeInput($_POST['customer_phone'])
+                            'name' => $customerField('customer_name', 'name'),
+                            'company' => $customerField('customer_company', 'company'),
+                            'email' => $customerField('customer_email', 'email'),
+                            'phone' => $customerField('customer_phone', 'phone'),
                         ];
-                        
+
                         if (empty($customerData['name']) || empty($customerData['phone'])) {
                             throw new Exception(t('wo.customer_required'));
                         }
@@ -153,6 +163,9 @@ class WorkOrderController extends Controller {
                     $_SESSION['work_order_data']['accessories'] = json_encode($_POST['accessories'] ?? []);
                     $_SESSION['work_order_data']['username'] = $this->sanitizeInput($_POST['username']);
                     $_SESSION['work_order_data']['password'] = $this->sanitizeInput($_POST['password']);
+                    $_SESSION['work_order_data']['delivered_via_mail'] = !empty($_POST['delivered_via_mail']) ? 1 : 0;
+                    $_SESSION['work_order_data']['return_address'] = $this->sanitizeInput($_POST['return_address'] ?? '');
+                    $_SESSION['work_order_data']['return_tracking_number'] = substr($this->sanitizeInput($_POST['return_tracking_number'] ?? ''), 0, 100);
                     
                     if (empty($_SESSION['work_order_data']['computer'])) {
                         throw new Exception(t('wo.computer_required'));
@@ -264,7 +277,7 @@ class WorkOrderController extends Controller {
         $technicians = $this->userModel->getTechnicians();
         $customer = null;
         
-        if ($step >= 2 && isset($_SESSION['work_order_data']['customer_id'])) {
+        if (isset($_SESSION['work_order_data']['customer_id'])) {
             $customer = $this->customerModel->findById($_SESSION['work_order_data']['customer_id']);
         } elseif ($step >= 2 && isset($_SESSION['new_customer_data'])) {
             $customer = $_SESSION['new_customer_data'];
@@ -281,6 +294,7 @@ class WorkOrderController extends Controller {
             'customers' => $customers,
             'technicians' => $technicians,
             'customer' => $customer,
+            'newCustomer' => $_SESSION['new_customer_data'] ?? [],
             'previousDevices' => $previousDevices,
             'workOrderData' => $_SESSION['work_order_data'] ?? [],
             'pendingAttachments' => $_SESSION['work_order_data']['pending_attachments'] ?? [],
@@ -311,11 +325,16 @@ class WorkOrderController extends Controller {
         $editDevice = false;
         $autosaveEnabled = $this->settingsModel->getSetting('work_order_autosave', '1') === '1';
 
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['update_section'] ?? '') === 'autosave') {
+        $postTooLarge = $_SERVER['REQUEST_METHOD'] === 'POST' && WorkOrderAttachment::requestExceededPostLimit();
+        if ($postTooLarge) {
+            $error = t('wo.attachment_too_large', [
+                'size' => $this->attachmentModel->formatSize($this->attachmentModel->maxSizeBytes()),
+            ]);
+        } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['update_section'] ?? '') === 'autosave') {
             $this->autosave($workOrder, $autosaveEnabled);
         }
 
-        if ($_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['user_group'] !== 'Limited') {
+        if (!$postTooLarge && $_SERVER['REQUEST_METHOD'] === 'POST' && $_SESSION['user_group'] !== 'Limited' && ($_POST['update_section'] ?? '') !== 'autosave') {
             try {
                 $this->validateCSRF();
 
@@ -362,7 +381,10 @@ class WorkOrderController extends Controller {
                         'notes' => $this->sanitizeInput($_POST['notes']),
                         'status' => $status,
                         'priority' => $priority,
-                        'assigned_to' => $_POST['assigned_to'] ?: null
+                        'assigned_to' => $_POST['assigned_to'] ?: null,
+                        'delivered_via_mail' => !empty($_POST['delivered_via_mail']) ? 1 : 0,
+                        'return_address' => $this->sanitizeInput($_POST['return_address'] ?? ''),
+                        'return_tracking_number' => substr($this->sanitizeInput($_POST['return_tracking_number'] ?? ''), 0, 100),
                     ];
                     
                     if ($updateData['status'] === 'Closed' && !$workOrder['closed_at']) {
@@ -374,6 +396,13 @@ class WorkOrderController extends Controller {
                     $this->workOrderModel->updateWorkOrder($id, $updateData);
                     Hooks::doAction('work_order.update.after', $id, $updateData);
                     $this->logger->log('work_order_updated', "Work order #{$workOrder['work_order_number']} updated", $_SESSION['user_id']);
+
+                    try {
+                        Hooks::doAction('work_order.update.extras', (int) $id);
+                        $this->saveBundledAttachment((int) $id);
+                    } catch (Exception $extra) {
+                        $error = $extra->getMessage();
+                    }
                     
                     $message = t('wo.updated');
                     $workOrder = $this->workOrderModel->getWorkOrderById($id);
@@ -518,6 +547,21 @@ class WorkOrderController extends Controller {
             'companyInfo' => $companyInfo,
             'attachments' => $this->attachmentModel->getByWorkOrder($id)
         ]);
+    }
+
+    /**
+     * A photo chosen on the work order is stored with the same Update that saves the
+     * notes and the inventory lines. No file means the update is notes and lines only.
+     */
+    private function saveBundledAttachment(int $id): void {
+        $file = $_FILES['attachment'] ?? null;
+        if (!is_array($file) || (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+            return;
+        }
+        $description = $this->sanitizeInput($_POST['attachment_description'] ?? '');
+        $this->attachmentModel->createFromUpload($id, $file, $description, $_SESSION['user_id']);
+        $this->workOrderModel->logWorkOrderAction($id, 'updated', 'Attachment uploaded');
+        $this->logger->log('attachment_uploaded', "Attachment uploaded to work order #{$id}", $_SESSION['user_id']);
     }
 
     public function uploadAttachment($id) {

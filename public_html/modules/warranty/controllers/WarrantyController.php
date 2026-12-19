@@ -14,6 +14,18 @@ class WarrantyController extends Controller {
         $this->workOrderModel = new WorkOrder();
     }
 
+    public function searchCreate() {
+        $this->requireWorkOrderEditor();
+        $customerId = (int) ($_SESSION['work_order_data']['customer_id'] ?? 0);
+        $this->jsonReferences($customerId, 0);
+    }
+
+    public function searchForWorkOrder($id) {
+        $this->requireWorkOrderEditor();
+        $workOrder = $this->requireWorkOrder($id);
+        $this->jsonReferences((int) ($workOrder['customer_id'] ?? 0), (int) $workOrder['id']);
+    }
+
     public function save($id) {
         $this->requireWorkOrderEditor();
         $this->requirePost();
@@ -72,6 +84,17 @@ class WarrantyController extends Controller {
         } catch (Exception $e) {
             $this->redirectWorkOrder($workOrderId, 'error', $e->getMessage());
         }
+    }
+
+    private function jsonReferences(int $customerId, int $excludeWorkOrderId): void {
+        $query = trim((string) ($_GET['q'] ?? ''));
+        $rows = $this->warrantyModel->searchReferences($customerId, $query, $excludeWorkOrderId, 20);
+        $this->json(array_map(static function (array $row): array {
+            return [
+                'id' => (int) $row['id'],
+                'label' => motherboard_warranty_option_label($row),
+            ];
+        }, $rows));
     }
 
     private function recordChange(int $workOrderId, string $action, string $details): void {

@@ -363,24 +363,40 @@ class WorkOrder extends Model {
         } elseif ($field === 'accessories') {
             $details = 'Accessories updated';
 
-        } elseif (in_array($field, ['description', 'resolution', 'notes', 'remarks'])) {
+        } elseif (in_array($field, ['description', 'resolution', 'notes', 'remarks', 'return_address'])) {
             // For long text fields, just indicate what changed
-            $fieldName = ucfirst($field);
-            $details = "{$fieldName} updated";
+            if ($field === 'return_address') {
+                $details = t('wo.log_return_address');
+            } else {
+                $fieldName = ucfirst($field);
+                $details = "{$fieldName} updated";
+            }
             
         } else {
             // For other fields, show the change
-            $fieldLabels = [
-                'computer' => 'Device',
-                'serial_number' => 'Serial Number',
-                'model' => 'Model',
-            ];
-            $fieldName = $fieldLabels[$field] ?? ucfirst(str_replace('_', ' ', $field));
-            $details = "Changed {$fieldName} from '{$oldValueForLog}' to '{$newValueForLog}'";
+            if ($field === 'delivered_via_mail') {
+                $details = t('wo.log_delivered_via_mail', [
+                    'old' => !empty($oldValueForLog) ? t('common.yes') : t('common.no'),
+                    'new' => !empty($newValueForLog) ? t('common.yes') : t('common.no'),
+                ]);
+            } elseif ($field === 'return_tracking_number') {
+                $details = t('wo.log_return_tracking', [
+                    'old' => (string) $oldValueForLog,
+                    'new' => (string) $newValueForLog,
+                ]);
+            } else {
+                $fieldLabels = [
+                    'computer' => 'Device',
+                    'serial_number' => 'Serial Number',
+                    'model' => 'Model',
+                ];
+                $fieldName = $fieldLabels[$field] ?? ucfirst(str_replace('_', ' ', $field));
+                $details = "Changed {$fieldName} from '{$oldValueForLog}' to '{$newValueForLog}'";
+            }
         }
         
         // Store additional data for modal viewing (concatenated into details for now)
-        if (in_array($field, ['description', 'resolution', 'notes', 'remarks'])) {
+        if (in_array($field, ['description', 'resolution', 'notes', 'remarks', 'return_address'])) {
             $details .= "|||OLD:" . base64_encode($oldValue) . "|||NEW:" . base64_encode($newValue);
         }
         
