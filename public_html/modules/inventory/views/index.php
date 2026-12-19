@@ -92,12 +92,9 @@ $sortHeader = static function (string $column, string $label) use ($sortColumn, 
                                     <?= htmlspecialchars($category['name']) ?>
                                     <span class="text-gray-400">(<?= (int) $category['total_count'] ?>)</span>
                                 </a>
-                                <div class="relative shrink-0 mr-6 inline-flex rounded-md shadow-sm" data-split-menu>
-                                    <button type="button" onclick="openProductModal(null, <?= (int) $category['id'] ?>)" class="inline-flex items-center whitespace-nowrap rounded-l-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500">
-                                        <?= t('inventory.add_product') ?>
-                                    </button>
-                                    <button type="button" onclick="toggleSplitMenu(event, this)" class="-ml-px inline-flex items-center rounded-r-md border border-gray-300 bg-white px-1.5 py-1 text-gray-400 hover:bg-gray-50 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500" aria-haspopup="true" aria-expanded="false" aria-label="<?= htmlspecialchars(t('common.actions')) ?>" title="<?= htmlspecialchars(t('common.actions')) ?>">
-                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <div class="relative shrink-0 mr-4" data-split-menu>
+                                    <button type="button" onclick="toggleSplitMenu(event, this)" class="inline-flex items-center rounded-md border border-gray-300 bg-white p-1 text-gray-400 hover:bg-gray-50 hover:text-gray-600 focus:z-10 focus:outline-none focus:ring-2 focus:ring-primary-500" aria-haspopup="true" aria-expanded="false" aria-label="<?= htmlspecialchars(t('common.actions')) ?>" title="<?= htmlspecialchars(t('common.actions')) ?>">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
                                         </svg>
                                     </button>
